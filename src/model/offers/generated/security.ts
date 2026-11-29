@@ -9,7 +9,7 @@ export const Security_PaaS_AwsCognito = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -42,7 +42,7 @@ export const Security_PaaS_AzureEntraExternalId = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -81,28 +81,28 @@ export const Security_SaaS_Unmanaged = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-oci',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'OCI',
       parameterRules: [],

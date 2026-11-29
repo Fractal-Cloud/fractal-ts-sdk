@@ -4,52 +4,52 @@
     {
       "agentId": "fractal-cloud-agent-aws",
       "repository": "Fractal-Cloud/fractal-cloud-agents",
-      "tag": "v8.48.0",
+      "tag": "v8.49.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.aws.json"
       },
-      "snapshotSha256": "a2e4030b6c768c1b14dfcd34f5f8ccd2521fcc021e3c44fedb43a813edc66c5f"
+      "snapshotSha256": "47d24246cd11dec5d86d4503daccc5cff0d2045319d7e8f934073462ccef59b4"
     },
     {
       "agentId": "fractal-cloud-agent-azure",
       "repository": "Fractal-Cloud/fractal-cloud-agents",
-      "tag": "v8.48.0",
+      "tag": "v8.49.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.azure.json"
       },
-      "snapshotSha256": "2b461d55092d9395ea706182192f326f637f3b7a364f0a60089fb5d6aaebde85"
+      "snapshotSha256": "29460a8fa1a3a69e9519fc0d0548233a31ca54b14c6646c9275896e6db307f78"
     },
     {
       "agentId": "fractal-cloud-agent-gcp",
       "repository": "Fractal-Cloud/fractal-cloud-agents",
-      "tag": "v8.48.0",
+      "tag": "v8.49.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.gcp.json"
       },
-      "snapshotSha256": "f8ab1fcfae4dc4a1e91a99f7fa17f840b3acf645f83d41c30c785d7b5ce74d68"
+      "snapshotSha256": "e6f66768aea047ae52cbead531fc4cfb25f9976ab2b66f63d90e1cf219efb237"
     },
     {
       "agentId": "fractal-cloud-agent-oci",
       "repository": "Fractal-Cloud/fractal-cloud-agents",
-      "tag": "v8.48.0",
+      "tag": "v8.49.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.oci.json"
       },
-      "snapshotSha256": "d59622a3236e5a75a9430239dd857cc3770dde40a2fc6fdcd76cb40d3403d163"
+      "snapshotSha256": "6542924a1d22fa67127b01b11d35783e824634c684d7725a209b2585bb625886"
     },
     {
       "agentId": "aria-agent-caas-k8s",
       "repository": "Fractal-Cloud/aria-agent-caas-k8s",
-      "tag": "v2.0.0",
+      "tag": "v2.1.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.json"
       },
-      "snapshotSha256": "dc8dfd61f30c2267a5f7f279b5d330f08b3d2c6696b3291793cceddde4eaa671"
+      "snapshotSha256": "bb7b5f87c70dff68f74d7e191c73029b079b94b73f9486f4e588d894db039fd1"
     },
     {
       "agentId": "aria-agent-aruba",

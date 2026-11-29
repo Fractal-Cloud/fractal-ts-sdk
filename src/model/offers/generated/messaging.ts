@@ -9,7 +9,7 @@ export const Messaging_CaaS_Kafka = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -32,7 +32,7 @@ export const Messaging_CaaS_KafkaTopic = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -56,7 +56,7 @@ export const Messaging_PaaS_AwsMessaging = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -81,7 +81,7 @@ export const Messaging_PaaS_AwsSesIdentity = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -181,7 +181,7 @@ export const Messaging_PaaS_AwsSnsTopic = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -222,7 +222,7 @@ export const Messaging_PaaS_AwsSqsQueue = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -304,7 +304,7 @@ export const Messaging_PaaS_AzureRelayHybridConnection = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -335,7 +335,7 @@ export const Messaging_PaaS_AzureServiceBus = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -376,7 +376,7 @@ export const Messaging_PaaS_AzureServiceBusTopic = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -437,7 +437,7 @@ export const Messaging_PaaS_EventHubInstance = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -476,7 +476,7 @@ export const Messaging_PaaS_EventHubNamespace = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -642,7 +642,7 @@ export const Messaging_PaaS_GcpPubSub = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -663,7 +663,7 @@ export const Messaging_PaaS_GcpPubSubTopic = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -718,7 +718,7 @@ export const Messaging_PaaS_PubSub = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -736,7 +736,7 @@ export const Messaging_PaaS_PubSubTopic = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       aliasOf: 'Messaging.PaaS.GcpPubSubTopic',
@@ -755,7 +755,7 @@ export const Messaging_PaaS_Relay = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -778,7 +778,7 @@ export const Messaging_PaaS_ServiceBus = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       aliasOf: 'Messaging.PaaS.AzureServiceBus',
@@ -820,7 +820,7 @@ export const Messaging_PaaS_ServiceBusQueue = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -899,7 +899,7 @@ export const Messaging_PaaS_ServiceBusTopic = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       aliasOf: 'Messaging.PaaS.AzureServiceBusTopic',
@@ -964,7 +964,7 @@ export const Messaging_PaaS_Subscription = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -986,28 +986,28 @@ export const Messaging_SaaS_Unmanaged = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-oci',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'OCI',
       parameterRules: [],

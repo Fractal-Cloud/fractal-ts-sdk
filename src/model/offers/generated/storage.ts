@@ -9,7 +9,7 @@ export const Storage_CaaS_CnpgCluster = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -43,7 +43,7 @@ export const Storage_CaaS_CnpgDatabase = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -70,7 +70,7 @@ export const Storage_CaaS_MinioBucket = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -92,7 +92,7 @@ export const Storage_CaaS_MinioTenant = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -121,7 +121,7 @@ export const Storage_CaaS_OpenSearch = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -285,7 +285,7 @@ export const Storage_PaaS_AwsDocumentDb = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -328,7 +328,7 @@ export const Storage_PaaS_AwsDocumentDbDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -358,7 +358,7 @@ export const Storage_PaaS_AwsDynamoDb = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -400,7 +400,7 @@ export const Storage_PaaS_AwsDynamoDbTable = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -441,7 +441,7 @@ export const Storage_PaaS_AwsElastiCache = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -484,7 +484,7 @@ export const Storage_PaaS_AwsElastiCacheKeyspace = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -511,7 +511,7 @@ export const Storage_PaaS_AwsRdsMySql = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -630,6 +630,8 @@ export const Storage_PaaS_AwsRdsMySql = {
         {deprecated: true, key: 'awsRegion'},
       ],
     },
+    /** Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force. */
+    requireLogicalReplication: {type: 'boolean', required: false},
     /** Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up. */
     requireSecureTransport: {type: 'boolean', required: false},
     /** Storage type, provisioned-instance mode only: gp2, gp3, io1, io2 or standard. When unset, a new instance gets gp3 and an existing one is left as it is; declared, it is reconciled on an existing instance. */
@@ -650,7 +652,7 @@ export const Storage_PaaS_AwsRdsMySqlDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -677,7 +679,7 @@ export const Storage_PaaS_AwsRdsPostgres = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -776,6 +778,8 @@ export const Storage_PaaS_AwsRdsPostgres = {
         {deprecated: true, key: 'awsRegion'},
       ],
     },
+    /** Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force. */
+    requireLogicalReplication: {type: 'boolean', required: false},
     /** Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up. */
     requireSecureTransport: {type: 'boolean', required: false},
     /** Storage type, provisioned-instance mode only: gp2, gp3, io1, io2 or standard. When unset, a new instance gets gp3 and an existing one is left as it is; declared, it is reconciled on an existing instance. */
@@ -796,7 +800,7 @@ export const Storage_PaaS_AwsRdsPostgresDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -825,7 +829,7 @@ export const Storage_PaaS_AwsS3 = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -875,7 +879,7 @@ export const Storage_PaaS_AzureBlob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -963,7 +967,7 @@ export const Storage_PaaS_AzurePostgresDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -990,7 +994,7 @@ export const Storage_PaaS_AzurePostgresDbms = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1049,7 +1053,7 @@ export const Storage_PaaS_BigTable = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1073,7 +1077,7 @@ export const Storage_PaaS_BigTableTable = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1095,7 +1099,7 @@ export const Storage_PaaS_CloudStorage = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       aliasOf: 'Storage.PaaS.GcpGcsBucket',
@@ -1122,7 +1126,7 @@ export const Storage_PaaS_Collection = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1150,7 +1154,7 @@ export const Storage_PaaS_CosmosDbAccount = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1179,7 +1183,7 @@ export const Storage_PaaS_CosmosDbCassandra = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1222,7 +1226,7 @@ export const Storage_PaaS_CosmosDbGremlinDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1249,7 +1253,7 @@ export const Storage_PaaS_CosmosDbMongoDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1276,7 +1280,7 @@ export const Storage_PaaS_CosmosDbPostgreSqlDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1330,7 +1334,7 @@ export const Storage_PaaS_CosmosDbPostgresSqlCluster = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1384,7 +1388,7 @@ export const Storage_PaaS_CosmosDbSqlDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1411,7 +1415,7 @@ export const Storage_PaaS_CosmosDbTable = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1439,7 +1443,7 @@ export const Storage_PaaS_DataflowJob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1463,7 +1467,7 @@ export const Storage_PaaS_FileShare = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1498,7 +1502,7 @@ export const Storage_PaaS_FileStorage = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1533,7 +1537,7 @@ export const Storage_PaaS_Firestore = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1692,7 +1696,7 @@ export const Storage_PaaS_GcpGcsBucket = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1718,7 +1722,7 @@ export const Storage_PaaS_GcpMySqlDbms = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1762,7 +1766,7 @@ export const Storage_PaaS_GcpPostgresDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1790,7 +1794,7 @@ export const Storage_PaaS_GcpPostgresDbms = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1856,21 +1860,21 @@ export const Storage_PaaS_PostgreSqlDatabase = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1921,7 +1925,7 @@ export const Storage_PaaS_PostgreSqlDbms = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       aliasOf: 'Storage.PaaS.AwsRdsPostgres',
@@ -1966,7 +1970,7 @@ export const Storage_PaaS_PostgreSqlDbms = {
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       aliasOf: 'Storage.PaaS.AzurePostgresDbms',
@@ -1974,7 +1978,7 @@ export const Storage_PaaS_PostgreSqlDbms = {
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       aliasOf: 'Storage.PaaS.GcpPostgresDbms',
@@ -2169,6 +2173,12 @@ export const Storage_PaaS_PostgreSqlDbms = {
       default: 'Primary',
       agents: ['fractal-cloud-agent-azure'],
     },
+    /** Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force. */
+    requireLogicalReplication: {
+      type: 'boolean',
+      required: false,
+      agents: ['fractal-cloud-agent-aws'],
+    },
     /** Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up. */
     requireSecureTransport: {
       type: 'boolean',
@@ -2238,7 +2248,7 @@ export const Storage_PaaS_Rds = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       aliasOf: 'Storage.PaaS.AwsRdsPostgres',
@@ -2338,6 +2348,8 @@ export const Storage_PaaS_Rds = {
         {deprecated: true, key: 'awsRegion'},
       ],
     },
+    /** Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force. */
+    requireLogicalReplication: {type: 'boolean', required: false},
     /** Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up. */
     requireSecureTransport: {type: 'boolean', required: false},
     /** Storage type, provisioned-instance mode only: gp2, gp3, io1, io2 or standard. When unset, a new instance gets gp3 and an existing one is left as it is; declared, it is reconciled on an existing instance. */
@@ -2358,7 +2370,7 @@ export const Storage_PaaS_S3 = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       aliasOf: 'Storage.PaaS.AwsS3',
@@ -2406,7 +2418,7 @@ export const Storage_PaaS_StorageAccount = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       aliasOf: 'Storage.PaaS.AzureBlob',
@@ -2495,7 +2507,7 @@ export const Storage_PaaS_StorageBlobContainer = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -2558,28 +2570,28 @@ export const Storage_SaaS_Unmanaged = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-oci',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'OCI',
       parameterRules: [],

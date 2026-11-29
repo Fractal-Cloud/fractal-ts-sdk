@@ -9,7 +9,7 @@ export const BigData_CaaS_MinioTenant = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -39,7 +39,7 @@ export const BigData_CaaS_SparkCluster = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -69,7 +69,7 @@ export const BigData_CaaS_SparkJob = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [
@@ -127,7 +127,7 @@ export const BigData_CaaS_SparkMlExperiment = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -154,7 +154,7 @@ export const BigData_CaaS_SparkOperator = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -177,7 +177,7 @@ export const BigData_CaaS_SparkUnityCatalog = {
   declaredBy: [
     {
       agentId: 'aria-agent-caas-k8s',
-      agentVersion: 'v2.0.0',
+      agentVersion: 'v2.1.0',
       contractSchemaVersion: '2.0',
       provider: 'CaaS',
       parameterRules: [],
@@ -213,7 +213,7 @@ export const BigData_PaaS_AwsDatabricks = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -255,7 +255,7 @@ export const BigData_PaaS_AwsDatabricksCluster = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -339,7 +339,7 @@ export const BigData_PaaS_AwsDatabricksJob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -536,7 +536,7 @@ export const BigData_PaaS_AwsDatabricksMlflow = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -565,7 +565,7 @@ export const BigData_PaaS_AwsS3Datalake = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -612,7 +612,7 @@ export const BigData_PaaS_AzureDatabricks = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -642,7 +642,7 @@ export const BigData_PaaS_AzureDatabricksCluster = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -724,7 +724,7 @@ export const BigData_PaaS_AzureDatabricksJob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [
@@ -919,7 +919,7 @@ export const BigData_PaaS_AzureDatabricksMlflow = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -946,7 +946,7 @@ export const BigData_PaaS_AzureDatalake = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1034,7 +1034,7 @@ export const BigData_PaaS_CloudStorage = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       aliasOf: 'BigData.PaaS.GcpDatalake',
@@ -1061,21 +1061,21 @@ export const BigData_PaaS_Databricks = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1140,21 +1140,21 @@ export const BigData_PaaS_DatabricksCluster = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1219,7 +1219,7 @@ export const BigData_PaaS_DatabricksJob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [
@@ -1289,7 +1289,7 @@ export const BigData_PaaS_DatabricksJob = {
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [
@@ -1359,7 +1359,7 @@ export const BigData_PaaS_DatabricksJob = {
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [
@@ -1549,7 +1549,7 @@ export const BigData_PaaS_DatabricksMlflowExperiment_AWS = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
@@ -1578,7 +1578,7 @@ export const BigData_PaaS_DatabricksMlflowExperiment_Azure = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
@@ -1605,7 +1605,7 @@ export const BigData_PaaS_DatabricksMlflowExperiment_GCP = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1852,7 +1852,7 @@ export const BigData_PaaS_GcpDatabricks = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1882,7 +1882,7 @@ export const BigData_PaaS_GcpDatabricksCluster = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -1959,7 +1959,7 @@ export const BigData_PaaS_GcpDatabricksJob = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [
@@ -2149,7 +2149,7 @@ export const BigData_PaaS_GcpDatabricksMlflow = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -2171,7 +2171,7 @@ export const BigData_PaaS_GcpDatalake = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
@@ -2197,7 +2197,7 @@ export const BigData_PaaS_S3 = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       aliasOf: 'BigData.PaaS.AwsS3Datalake',
@@ -2332,7 +2332,7 @@ export const BigData_PaaS_StorageAccount = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       aliasOf: 'BigData.PaaS.AzureDatalake',
@@ -2421,28 +2421,28 @@ export const BigData_SaaS_Unmanaged = {
   declaredBy: [
     {
       agentId: 'fractal-cloud-agent-aws',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'AWS',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-azure',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'Azure',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-gcp',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'GCP',
       parameterRules: [],
     },
     {
       agentId: 'fractal-cloud-agent-oci',
-      agentVersion: 'v8.48.0',
+      agentVersion: 'v8.49.0',
       contractSchemaVersion: '2.0',
       provider: 'OCI',
       parameterRules: [],

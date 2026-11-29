@@ -1,6 +1,6 @@
 {
   "agentId": "fractal-cloud-agent-oci",
-  "agentVersion": "v8.48.0",
+  "agentVersion": "v8.49.0",
   "offers": [
     {
       "aliasOfOfferType": null,
