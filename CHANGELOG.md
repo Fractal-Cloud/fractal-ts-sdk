@@ -78,13 +78,17 @@ them on every SDK version paired with it.
 
 ### Changed — offer contracts refreshed to the agents' latest releases
 
-- The contract snapshot moves to fractal-cloud-agents **v8.48.0** (AWS, Azure, GCP, OCI, from
+- The contract snapshot moves to fractal-cloud-agents **v8.49.0** (AWS, Azure, GCP, OCI, from
   v8.31.0), aria-agent-caas-k8s **v2.1.0** (from v1.17.0) and aria-agent-openshift **v0.2.4**
   (from v0.1.1). Offer configs follow the new contracts: among others, `region` on the Java
   agents' offers reads its legacy aliases (`azureRegion`, `location`, `awsRegion`) and Azure region
   values match without regard to case; caas-k8s adds `bundledGrafana` (default `true`) to
   `KubePrometheusStack` and `cpu`/`memory`/`memoryLimit` to `SparkMlExperiment`; the OpenShift
   offers gain keys.
+- **`requireLogicalReplication`** (fractal-cloud-agents v8.49.0) on `AwsRdsPostgresDbms` and
+  `AwsRdsMySqlDbms`: optional boolean. `true` enables logical replication (for a replication
+  slot, such as a CDC connector); RDS applies it only at the database's next reboot, which the
+  agent does not force. Unset or `false` never sets it.
 - **Deprecated: `Traefik`, `Prometheus`, `Jaeger` and `Ocelot`.** No agent declares
   `APIManagement.CaaS.Traefik`, `Observability.CaaS.Prometheus`, `Observability.CaaS.Jaeger` or
   `Security.CaaS.Ocelot` for a customer Live System any more: fractal-cloud-agents v8.48.0 retired

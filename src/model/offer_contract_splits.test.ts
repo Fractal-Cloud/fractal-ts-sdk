@@ -94,14 +94,14 @@ describe('GCP Cloud Run: platform and service (fractal-cloud-agents v8.48.0)', (
     'serviceAccountEmail',
   ];
 
-  it('is read from the gcp contract published with v8.48.0', () => {
+  it('is read from the gcp contract published with v8.49.0', () => {
     expect(source(GCP)).toEqual({
       agentId: GCP,
       repository: 'Fractal-Cloud/fractal-cloud-agents',
-      tag: 'v8.48.0',
+      tag: 'v8.49.0',
       fetch: {kind: 'release-asset', asset: 'param-contract.gcp.json'},
       snapshotSha256:
-        'f8ab1fcfae4dc4a1e91a99f7fa17f840b3acf645f83d41c30c785d7b5ce74d68',
+        'e6f66768aea047ae52cbead531fc4cfb25f9976ab2b66f63d90e1cf219efb237',
     });
   });
 

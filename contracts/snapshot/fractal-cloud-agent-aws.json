@@ -1,6 +1,6 @@
 {
   "agentId": "fractal-cloud-agent-aws",
-  "agentVersion": "v8.48.0",
+  "agentVersion": "v8.49.0",
   "offers": [
     {
       "aliasOfOfferType": null,
@@ -4684,6 +4684,12 @@
           "type": "string"
         },
         {
+          "description": "Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force.",
+          "key": "requireLogicalReplication",
+          "type": "boolean",
+          "typeLevel": "error"
+        },
+        {
           "description": "Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up.",
           "key": "requireSecureTransport",
           "type": "boolean",
@@ -4914,6 +4920,12 @@
           "description": "AWS region code the resource lives in (e.g. eu-west-1). When unset, the Live System's region parameter, else the region of the environment's AWS agent, else the agent's configured region. When none of these is known the component is refused: set the region on the environment's AWS agent, or region on the component. The legacy keys location and awsRegion are still read.",
           "key": "region",
           "type": "string"
+        },
+        {
+          "description": "Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force.",
+          "key": "requireLogicalReplication",
+          "type": "boolean",
+          "typeLevel": "error"
         },
         {
           "description": "Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up.",
@@ -5258,6 +5270,12 @@
           "type": "string"
         },
         {
+          "description": "Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force.",
+          "key": "requireLogicalReplication",
+          "type": "boolean",
+          "typeLevel": "error"
+        },
+        {
           "description": "Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up.",
           "key": "requireSecureTransport",
           "type": "boolean",
@@ -5452,6 +5470,12 @@
           "description": "AWS region code the resource lives in (e.g. eu-west-1). When unset, the Live System's region parameter, else the region of the environment's AWS agent, else the agent's configured region. When none of these is known the component is refused: set the region on the environment's AWS agent, or region on the component. The legacy keys location and awsRegion are still read.",
           "key": "region",
           "type": "string"
+        },
+        {
+          "description": "Whether the database enables logical replication, for a replication slot (for example a CDC connector). Unset or false never sets it. Declared true, the parameter is written as pending-reboot — RDS refuses any other apply method for it — so it takes effect at the database's next reboot, which the agent does not force.",
+          "key": "requireLogicalReplication",
+          "type": "boolean",
+          "typeLevel": "error"
         },
         {
           "description": "Whether clients must connect with TLS, through a parameter group the agent manages. When unset, a new database gets it and an existing one is left as it is. true also attaches it to an existing database on its engine's default group (applied at the next reboot); false never sets it up.",
