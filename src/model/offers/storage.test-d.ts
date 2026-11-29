@@ -77,6 +77,13 @@ AwsRdsPostgresDbms({requireSecureTransport: 'true'});
 // @ts-expect-error a string is not a boolean, on MySQL either.
 AwsRdsMySqlDbms({requireSecureTransport: 'false'});
 
+// `requireLogicalReplication` (fractal-cloud-agents v8.49.0) is optional on
+// both RDS DBMS offers, and a boolean.
+AwsRdsPostgresDbms({requireLogicalReplication: true});
+AwsRdsMySqlDbms({requireLogicalReplication: false});
+// @ts-expect-error a string is not a boolean, even 'true'.
+AwsRdsPostgresDbms({requireLogicalReplication: 'true'});
+
 // ── StorageOpenSearch: every key optional, each with its own type ────────────
 StorageOpenSearch({});
 StorageOpenSearch({

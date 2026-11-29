@@ -94,14 +94,14 @@ describe('GCP Cloud Run: platform and service (fractal-cloud-agents v8.48.0)', (
     'serviceAccountEmail',
   ];
 
-  it('is read from the gcp contract published with v8.48.0', () => {
+  it('is read from the gcp contract published with v8.49.0', () => {
     expect(source(GCP)).toEqual({
       agentId: GCP,
       repository: 'Fractal-Cloud/fractal-cloud-agents',
-      tag: 'v8.48.0',
+      tag: 'v8.49.0',
       fetch: {kind: 'release-asset', asset: 'param-contract.gcp.json'},
       snapshotSha256:
-        'f8ab1fcfae4dc4a1e91a99f7fa17f840b3acf645f83d41c30c785d7b5ce74d68',
+        'e6f66768aea047ae52cbead531fc4cfb25f9976ab2b66f63d90e1cf219efb237',
     });
   });
 
@@ -175,14 +175,14 @@ describe('caas-k8s MinIO: one offer per service type (aria-agent-caas-k8s v2.0.0
     'volumesPerServer',
   ];
 
-  it('is read from the caas-k8s contract published with v2.0.0', () => {
+  it('is read from the caas-k8s contract published with v2.1.0', () => {
     expect(source(CAAS)).toEqual({
       agentId: CAAS,
       repository: 'Fractal-Cloud/aria-agent-caas-k8s',
-      tag: 'v2.0.0',
+      tag: 'v2.1.0',
       fetch: {kind: 'release-asset', asset: 'param-contract.json'},
       snapshotSha256:
-        'dc8dfd61f30c2267a5f7f279b5d330f08b3d2c6696b3291793cceddde4eaa671',
+        'bb7b5f87c70dff68f74d7e191c73029b079b94b73f9486f4e588d894db039fd1',
     });
   });
 
