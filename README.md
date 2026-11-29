@@ -191,6 +191,135 @@ declared for, a repeated id, or a dependency or link to a component the Live Sys
 trips it; it guards Live Systems written or edited by hand. `liveSystemProblems(liveSystem)` returns
 the same lines without throwing.
 
+## One-file projects
+
+A whole project can be one TypeScript file, run by the SDK's own command line, `fractal-sdk`. It
+needs no `package.json`, `tsconfig.json`, compile step, `npm install` or deploy script:
+
+```bash
+npx @fractal_cloud/sdk deploy infra.ts --env dev
+```
+
+The file exports the blueprint and its offer selection, exactly as the rest of this README builds
+them. This one is complete and runnable; it is also
+[`examples/one-file/infra.ts`](examples/one-file/infra.ts):
+
+```typescript
+// infra.ts
+import {
+  AwsSecurityGroup, AwsSubnet, AwsVpc, Ec2Instance,
+  SecurityGroup, Subnet, VirtualMachine, VirtualNetwork, createFractal,
+} from '@fractal_cloud/sdk';
+import {defineDeployment} from '@fractal_cloud/sdk/deployment';
+
+// Your Fractal Cloud account (Personal) or organization (Organizational) id.
+const owner = {ownerType: 'Personal', ownerId: '00000000-0000-0000-0000-000000000000'};
+
+const fractal = createFractal({
+  id: 'one-file-web',
+  version: {major: 1, minor: 0, patch: 0},
+  boundedContextId: {...owner, name: 'my-team'},
+  blueprint: bp => {
+    const network = bp.add(VirtualNetwork({id: 'main-network'}).withCidrBlock('10.0.0.0/16'));
+    const subnet = bp.add(
+      Subnet({id: 'app-subnet'}).withCidrBlock('10.0.1.0/24').dependsOn(network),
+    );
+    const firewall = bp.add(
+      SecurityGroup({id: 'web-sg'})
+        .withIngressRules([{protocol: 'tcp', fromPort: 443, sourceCidr: '0.0.0.0/0'}])
+        .dependsOn(network),
+    );
+    const web = bp.add(VirtualMachine({id: 'web-server'}).dependsOn(subnet).dependsOn(firewall));
+    return {network, subnet, firewall, web};
+  },
+});
+
+export default defineDeployment({
+  fractal,
+  liveSystem: fractal.toLiveSystem({
+    name: 'one-file-web-dev',
+    environment: {...owner, name: 'dev'},
+    select: {
+      'main-network': AwsVpc({}),
+      'app-subnet': AwsSubnet({}),
+      'web-sg': AwsSecurityGroup({}),
+      'web-server': Ec2Instance({amiId: 'ami-0c55b159cbfafe1f0', instanceType: 't3.micro'}),
+    },
+  }),
+});
+```
+
+```bash
+export FRACTAL_CLIENT_ID=...       # a service account; never put credentials in the file
+export FRACTAL_CLIENT_SECRET=...
+
+npx @fractal_cloud/sdk validate infra.ts --offline   # local checks only: no account, no network
+npx @fractal_cloud/sdk validate infra.ts             # ... and the control plane's parameter validation
+npx @fractal_cloud/sdk plan infra.ts --env dev       # what a deploy would create, update or delete
+npx @fractal_cloud/sdk deploy infra.ts --env dev     # register, deploy, wait for Active
+npx @fractal_cloud/sdk destroy infra.ts --env dev --yes
+```
+
+| Command | What it does | Requests |
+|---|---|---|
+| `deploy <file>` | The local checks; registers the blueprint (create, or update in place); the control plane's parameter validation, printing every issue; submits the Live System; then prints each component's status as it changes until all are Active. A failed component prints its status, error code and the agent's reason. | reads and writes |
+| `validate <file>` | The local checks, then the control plane's parameter validation. `--offline`: local checks only. | GET, and the validation POST, which changes nothing |
+| `plan <file>` | The blueprint (`+` to register, `~` registered) and each component: `+` create, `~` update (naming what differs: type, parameters, dependencies, links), `=` unchanged, `-` delete (deployed, not in the file: a deploy sends the whole Live System). | GET only |
+| `destroy <file> --yes` | Deletes the Live System and waits until it is gone. The blueprint stays registered. Without `--yes` it says what it would delete and sends nothing. | DELETE, then GET |
+| `init` | Writes a `tsconfig.json` for editor autocomplete and type errors only (the runner never reads it). It points at the runner's own copy of the SDK's types, so it needs no `npm install`. `--force` overwrites one. | none |
+
+The local checks are the ones the SDK applies before any request (`liveSystemProblems`), plus: the
+Live System must instantiate the exported Fractal (same name, version and Bounded Context) and name
+an environment.
+
+**What the file exports.** The default export is `defineDeployment({fractal, liveSystem})`:
+
+- `liveSystem` is what `fractal.toLiveSystem({...})` returns, or
+  `fractal.specialize()....toLiveSystem({...})` for a specialization.
+- `fractal` is the base Fractal `createFractal` returns. Leave it out when the blueprint is
+  registered elsewhere; the runner then deploys the Live System only.
+- `defineDeployment` returns its argument unchanged; it exists so an editor type-checks the
+  export. A plain `{fractal, liveSystem}` object works the same.
+- Several deployments in one file are named exports; pick one with `--name <export>`. The runner
+  says which exports are deployments when the name is wrong or there is no default export.
+- The runner checks the export's shape at run time, since the file is never type-checked: a bare
+  Live System, a Fractal, or a specialization where the base Fractal belongs is refused, saying
+  what to export instead.
+
+**Environment.** `--env <name>` deploys to that environment of the owner the file declares;
+`--env <ownerType>/<ownerId>/<name>` names another owner's. `FRACTAL_ENVIRONMENT` is the default
+for `--env`; without either, the environment the file names is used.
+
+**Credentials** come from the environment only: `FRACTAL_CLIENT_ID` and `FRACTAL_CLIENT_SECRET`,
+or `SERVICE_ACCOUNT_ID` and `SERVICE_ACCOUNT_SECRET`. `FRACTAL_API_URL` targets another control
+plane. The secret is redacted out of every line the runner prints. (`fractal login` from the
+Fractal CLI signs a person in with a browser token, which the SDK's API client does not accept, so
+it is not a source.)
+
+**Exit codes**: `0` success; `1` a failed check, validation, deploy or timeout (`--timeout
+<minutes>`, default 30); `2` a command line it cannot act on, missing credentials, or `destroy`
+without `--yes`. `--no-wait` returns once the deploy or delete is submitted.
+
+**How the file runs.** Node.js strips the types and imports the file as it is, so the runner needs
+**Node.js 22.18 or later** (the library itself still supports Node.js 18). Its
+`@fractal_cloud/sdk` imports resolve from the runner's own installation, so the project needs no
+`node_modules`. Node.js runs TypeScript that only needs its types removed:
+
+- import types with `import type {...}` (or `import {type X}`);
+- no `enum`, `namespace` or constructor parameter properties;
+- import a local file with its extension: `import {network} from './network.ts'`.
+
+Node.js prints a `MODULE_TYPELESS_PACKAGE_JSON` warning when it has to guess that a `.ts` file is an
+ES module; name the file `infra.mts`, or add a `package.json` with `"type": "module"` next to it,
+and the warning goes away.
+
+`init`'s `tsconfig.json` turns on `verbatimModuleSyntax` and `erasableSyntaxOnly`, so an editor
+flags each of these.
+
+The runner is a separate entry point (`dist/cli.mjs`, the package's `bin`). Projects that import
+`@fractal_cloud/sdk` from their own code are unaffected: the package root and `./model` export the
+same API, and importing them never loads the runner.
+
 ## The client
 
 `createFractalCloudClient({clientId, clientSecret, baseUrl?})` holds your credentials once — no operation takes them as an argument. Operations are grouped by the entity they act on:

@@ -12,6 +12,10 @@
     "skipLibCheck": true,
     "esModuleInterop": true,
     "outDir": "dist",
-    "rootDir": "src"
+    "rootDir": "src",
+    "paths": {
+      "@fractal_cloud/sdk": ["./src/index.ts"],
+      "@fractal_cloud/sdk/deployment": ["./src/deployment/index.ts"]
+    }
   }
 }
