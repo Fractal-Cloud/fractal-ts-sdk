@@ -3,15 +3,17 @@ import type {CliCommand} from '../cli_command';
 import type {CliDeps} from '../cli_deps';
 import type {CliOutput} from '../cli_output';
 import {credentialsFromEnv} from '../credentials_from_env';
+import {environmentProblem} from '../environment_problem';
 import {loadCheckedDeployment} from '../load_checked_deployment';
 import {reportValidation} from '../report_validation';
 import {watchDeployment} from '../watch_deployment';
 
 /**
- * `fractal-sdk deploy <file>`: the local checks; register the blueprint (when
- * the file exports the Fractal); the control plane's validation; submit the
- * Live System; then stream component status until all are Active (0) or
- * something fails (1). `--no-wait` returns once submitted.
+ * `fractal-sdk deploy <file>`: the local checks; read the deployed Live System,
+ * if any, and refuse (2) when it is in another environment; register the
+ * blueprint (when the file exports the Fractal); the control plane's
+ * validation; submit the Live System; then stream component status until all
+ * are Active (0) or something fails (1). `--no-wait` returns once submitted.
  */
 export const deployCommand = async (
   cmd: CliCommand,
@@ -24,8 +26,19 @@ export const deployCommand = async (
   }
   const {fractal, liveSystem: ls} = deployment;
   const cfg = credentialsFromEnv(deps.env);
-  const client = deps.createClient(cfg);
+  const api = deps.createReadApi(cfg);
   const system = liveSystemPath(ls);
+  // Read before anything is written: what it is now decides both whether this
+  // deploy may go ahead and, afterwards, when its outcome is this deploy's.
+  const before = await api.liveSystem(system);
+  if (before !== null) {
+    const problem = environmentProblem(ls, system, before);
+    if (problem !== null) {
+      out.error(problem);
+      return 2;
+    }
+  }
+  const client = deps.createClient(cfg);
   if (fractal !== undefined) {
     const v = fractal.version;
     out.info('Registering blueprint', {
@@ -54,7 +67,8 @@ export const deployCommand = async (
   return watchDeployment(
     ls,
     system,
-    deps.createReadApi(cfg),
+    before,
+    api,
     deps,
     out,
     cmd.timeoutMinutes,

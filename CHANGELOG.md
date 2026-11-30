@@ -20,10 +20,14 @@ of truth for what is on npm.
   editor only).
 - `deploy` registers the blueprint, prints the control plane's validation issues, submits the Live
   System and prints each component's status as it changes until all are Active; a failed component
-  prints its error code and the agent's reason. Exit code `0` or `1` (`2` for a bad command line).
+  prints its error code and the agent's reason. An earlier deploy's Active or Failed state is never
+  taken as this deploy's outcome: the runner waits until the control plane shows this deploy's
+  mutation. Exit code `0` or `1` (`2` for a bad command line).
 - The file's default export is `defineDeployment({fractal, liveSystem})`, from the new entry point
   `@fractal_cloud/sdk/deployment`; named exports are chosen with `--name`. `--env` (or
-  `FRACTAL_ENVIRONMENT`) picks the environment. Credentials come from `FRACTAL_CLIENT_ID` /
+  `FRACTAL_ENVIRONMENT`) picks the environment of a new Live System; `deploy`, `plan` and
+  `destroy` refuse (exit `2`) a Live System that is deployed in another environment, since its id
+  does not include the environment. Credentials come from `FRACTAL_CLIENT_ID` /
   `FRACTAL_CLIENT_SECRET` (or `SERVICE_ACCOUNT_ID` / `SERVICE_ACCOUNT_SECRET`) and are redacted from
   every line printed.
 - The runner needs Node.js 22.18 or later (native type stripping); no TypeScript compiler or

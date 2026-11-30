@@ -286,13 +286,19 @@ an environment.
   Live System, a Fractal, or a specialization where the base Fractal belongs is refused, saying
   what to export instead.
 
-**Environment.** `--env <name>` deploys to that environment of the owner the file declares;
-`--env <ownerType>/<ownerId>/<name>` names another owner's. `FRACTAL_ENVIRONMENT` is the default
-for `--env`; without either, the environment the file names is used.
+**Environment.** `--env <name>` picks the environment, of the owner the file declares, that a
+**new** Live System is deployed to; `--env <ownerType>/<ownerId>/<name>` names another owner's.
+`FRACTAL_ENVIRONMENT` is the default for `--env`; without either, the environment the file names
+is used. A Live System's id is its Bounded Context and name, not its environment, so `--env` cannot
+move or copy one that exists: `deploy`, `plan` and `destroy` first read the deployed Live System,
+and refuse (exit `2`, naming both environments) when it is in another environment than the target.
+To run the same file in two environments, give the Live System a name per environment (for
+example, from `process.env`).
 
 **Credentials** come from the environment only: `FRACTAL_CLIENT_ID` and `FRACTAL_CLIENT_SECRET`,
 or `SERVICE_ACCOUNT_ID` and `SERVICE_ACCOUNT_SECRET`. `FRACTAL_API_URL` targets another control
-plane. The secret is redacted out of every line the runner prints. (`fractal login` from the
+plane; the runner warns when it is neither https nor localhost, since the secret travels in a
+request header. The secret is redacted out of every line the runner prints. (`fractal login` from the
 Fractal CLI signs a person in with a browser token, which the SDK's API client does not accept, so
 it is not a source.)
 

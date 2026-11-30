@@ -3,6 +3,7 @@ import type {CliCommand} from '../cli_command';
 import type {CliDeps} from '../cli_deps';
 import type {CliOutput} from '../cli_output';
 import {credentialsFromEnv} from '../credentials_from_env';
+import {environmentProblem} from '../environment_problem';
 import {loadCheckedDeployment} from '../load_checked_deployment';
 import {planLiveSystem} from '../plan_live_system';
 
@@ -10,7 +11,8 @@ const SYMBOL = {create: '+', update: '~', unchanged: '=', delete: '-'} as const;
 
 /**
  * `fractal-sdk plan <file>`: what a deploy would create (+), update (~), leave
- * unchanged (=) or delete (-), from GET requests only.
+ * unchanged (=) or delete (-), from GET requests only. Refused (2) when the
+ * Live System is deployed in another environment than the target.
  */
 export const planCommand = async (
   cmd: CliCommand,
@@ -25,6 +27,18 @@ export const planCommand = async (
   const api = deps.createReadApi(credentialsFromEnv(deps.env));
   const system = liveSystemPath(ls);
   const version = `${ls.version.major}.${ls.version.minor}.${ls.version.patch}`;
+  const remote = await api.liveSystem(system);
+  if (remote !== null) {
+    const problem = environmentProblem(ls, system, remote);
+    if (problem !== null && remote.environment !== undefined) {
+      out.error(problem);
+      return 2;
+    }
+    if (problem !== null) {
+      // Read-only: say so, and plan anyway.
+      out.warn(problem);
+    }
+  }
   out.print(
     `Plan for Live System ${system} in environment ${environmentText(ls)}`,
   );
@@ -41,7 +55,7 @@ export const planCommand = async (
       `+ blueprint ${fractal.fractalName} ${version}  (registered by the deploy)`,
     );
   }
-  const entries = planLiveSystem(ls, await api.liveSystem(system));
+  const entries = planLiveSystem(ls, remote);
   for (const e of entries) {
     const detail =
       e.action === 'update'

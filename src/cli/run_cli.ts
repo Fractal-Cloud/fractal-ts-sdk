@@ -9,6 +9,7 @@ import {planCommand} from './commands/plan_command';
 import {validateCommand} from './commands/validate_command';
 import {createCliOutput} from './create_cli_output';
 import {secretsInEnv} from './credentials_from_env';
+import {isInsecureApiUrl} from './insecure_api_url';
 import {parseCliArgs} from './parse_args';
 import {USAGE} from './usage';
 
@@ -47,6 +48,16 @@ export const runCli = async (
   const out = createCliOutput(deps, secretsInEnv(deps.env));
   try {
     const cmd = parseCliArgs(argv);
+    const contactsControlPlane =
+      cmd.command === 'plan' ||
+      cmd.command === 'deploy' ||
+      cmd.command === 'destroy' ||
+      (cmd.command === 'validate' && !cmd.offline);
+    if (contactsControlPlane && isInsecureApiUrl(deps.env.FRACTAL_API_URL)) {
+      out.warn(
+        'FRACTAL_API_URL is not https: the client secret is sent in clear text',
+      );
+    }
     switch (cmd.command) {
       case 'help':
         out.print(USAGE);

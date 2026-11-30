@@ -14,8 +14,9 @@ Commands:
 defineDeployment({fractal, liveSystem}) from '@fractal_cloud/sdk/deployment'.
 
 Options:
-  --env <name|ownerType/ownerId/name>  environment to deploy to (default: $FRACTAL_ENVIRONMENT,
-                                       then the one the file names)
+  --env <name|ownerType/ownerId/name>  environment of a new Live System (default:
+                                       $FRACTAL_ENVIRONMENT, then the one the file names); an
+                                       existing one in another environment is refused
   --name <export>     use a named export instead of the default export
   --no-wait           deploy/destroy: return once submitted
   --timeout <min>     deploy/destroy: how long to wait (default 30)
