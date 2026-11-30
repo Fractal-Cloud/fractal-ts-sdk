@@ -3,6 +3,7 @@ import {fileURLToPath} from 'node:url';
 import {createFractalCloudClient} from '@fractal_cloud/sdk';
 import type {CliDeps} from './cli_deps';
 import {createFetchReadOnlyApi} from './fetch_read_only_api';
+import {createFetchSubmitApi} from './fetch_submit_api';
 import {
   currentTypeScriptSupportProblem,
   importUserFile,
@@ -34,6 +35,7 @@ export const nodeCliDeps = (selfUrl: string): CliDeps => {
     },
     createClient: cfg => createFractalCloudClient(cfg),
     createReadApi: cfg => createFetchReadOnlyApi(cfg),
+    createSubmitApi: cfg => createFetchSubmitApi(cfg),
     sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
     now: () => Date.now(),
     fileExists: path => existsSync(path),

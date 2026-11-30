@@ -57,7 +57,8 @@ export const destroyCommand = async (
   while (deps.now() < deadline) {
     await deps.sleep(POLL_INTERVAL_MS);
     const remote = await readStatus(api, system, out);
-    if (remote === null) {
+    // Gone, or still served as a row whose status is Deleted.
+    if (remote === null || remote?.status === 'Deleted') {
       out.info('Live System deleted', {
         system,
         elapsed: `${Math.round((deps.now() - startMs) / 1000)}s`,

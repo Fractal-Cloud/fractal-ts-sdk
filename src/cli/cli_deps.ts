@@ -1,5 +1,6 @@
 import type {ApiConfig, FractalCloudClient} from '@fractal_cloud/sdk';
 import type {ReadOnlyApi} from './read_only_api';
+import type {SubmitApi} from './submit_api';
 
 /** What the runner touches outside itself; tests replace each part. */
 export type CliDeps = {
@@ -15,6 +16,7 @@ export type CliDeps = {
   ) => Promise<Record<string, unknown>>;
   readonly createClient: (cfg: ApiConfig) => FractalCloudClient;
   readonly createReadApi: (cfg: ApiConfig) => ReadOnlyApi;
+  readonly createSubmitApi: (cfg: ApiConfig) => SubmitApi;
   readonly sleep: (ms: number) => Promise<void>;
   readonly now: () => number;
   readonly fileExists: (path: string) => boolean;

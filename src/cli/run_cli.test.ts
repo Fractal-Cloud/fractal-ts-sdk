@@ -9,24 +9,33 @@ import {afterEach, beforeEach, describe, expect, it, vi} from 'vitest';
 
 const h = vi.hoisted(() => {
   const requests: {method: string; url: string}[] = [];
+  /** Every request body sent, by either transport. */
+  const sent: {method: string; url: string; body: unknown}[] = [];
   const state = {
     /** Answers for superagent, in order. */
     queue: [] as {status?: number; body?: unknown}[],
   };
-  return {requests, state};
+  return {requests, sent, state};
 });
 
 vi.mock('superagent', () => {
   const make = (method: string, url: string) => {
     const req: Record<string, unknown> = {};
+    let body: unknown;
     req.ok = () => req;
     req.set = () => req;
-    req.send = () => req;
+    req.send = (b: unknown) => {
+      body = b;
+      return req;
+    };
     req.then = (
       resolve: (v: unknown) => unknown,
       reject: (e: unknown) => unknown,
     ) => {
       h.requests.push({method, url});
+      if (body !== undefined) {
+        h.sent.push({method, url, body});
+      }
       const next = h.state.queue.shift() ?? {status: 200, body: {}};
       return Promise.resolve(next).then(resolve, reject);
     };
@@ -53,6 +62,8 @@ import {
 import {defineDeployment} from '@fractal_cloud/sdk/deployment';
 import {runCli} from './run_cli';
 import {createFetchReadOnlyApi} from './fetch_read_only_api';
+import {createFetchSubmitApi} from './fetch_submit_api';
+import {liveSystemBody} from './live_system_body';
 import type {CliDeps} from './cli_deps';
 import {GRACE_READS} from './watch_deployment';
 
@@ -71,7 +82,9 @@ const fractal = createFractal({
       VirtualNetwork({id: 'main-network'}).withCidrBlock('10.0.0.0/16'),
     );
     const subnet = bp.add(
-      Subnet({id: 'app-subnet'}).withCidrBlock('10.0.1.0/24').dependsOn(network),
+      Subnet({id: 'app-subnet'})
+        .withCidrBlock('10.0.1.0/24')
+        .dependsOn(network),
     );
     return {network, subnet};
   },
@@ -108,7 +121,10 @@ type Remote = ReturnType<typeof remoteComponent>;
 const mutationPath = (mutationId: string) =>
   `${LS_PATH}/mutations/${mutationId}`;
 
-const answer = (path: string, ...entries: {status: number; body?: unknown}[]) => {
+const answer = (
+  path: string,
+  ...entries: {status: number; body?: unknown}[]
+) => {
   fetchAnswers[path] = [...(fetchAnswers[path] ?? []), ...entries];
 };
 
@@ -161,8 +177,13 @@ const fakeFetch = vi.fn(async (input: string | URL, init?: RequestInit) => {
   const url = String(input);
   const method = init?.method ?? 'GET';
   h.requests.push({method, url});
+  if (typeof init?.body === 'string') {
+    h.sent.push({method, url, body: JSON.parse(init.body)});
+  }
   const path = new URL(url).pathname;
-  const next = fetchAnswers[path]?.shift() ?? {status: 404};
+  // Reads are keyed by path, writes by method and path.
+  const key = method === 'GET' ? path : `${method} ${path}`;
+  const next = fetchAnswers[key]?.shift() ?? {status: 404};
   return new Response(
     next.body === undefined ? null : JSON.stringify(next.body),
     {status: next.status, headers: {'content-type': 'application/json'}},
@@ -182,6 +203,7 @@ const deps = (env: Record<string, string> = {}): CliDeps => ({
   loadModule: async () => ({default: deployment}),
   createClient: cfg => createFractalCloudClient({...cfg, retry: false}),
   createReadApi: cfg => createFetchReadOnlyApi(cfg, fakeFetch),
+  createSubmitApi: cfg => createFetchSubmitApi(cfg, fakeFetch),
   // A clock that moves only when the runner sleeps, so every wait ends.
   sleep: async ms => {
     clock += ms;
@@ -231,6 +253,7 @@ const validResult = {
 
 beforeEach(() => {
   h.requests.length = 0;
+  h.sent.length = 0;
   h.state.queue = [];
   fetchAnswers = {};
   lines = [];
@@ -321,7 +344,9 @@ describe('plan', () => {
     const out = lines.join('\n');
     expect(out).toContain('+ blueprint net 1.0.0');
     expect(out).toMatch(/\+ main-network\s+NetworkAndCompute\.IaaS\.AwsVpc/);
-    expect(out).toContain('Plan: 2 to create, 0 to update, 0 unchanged, 0 to delete.');
+    expect(out).toContain(
+      'Plan: 2 to create, 0 to update, 0 unchanged, 0 to delete.',
+    );
   });
 
   it('reports updates, unchanged and removed components against the deployed Live System', async () => {
@@ -341,7 +366,9 @@ describe('plan', () => {
     expect(out).toMatch(/= main-network/);
     expect(out).toMatch(/~ app-subnet.*parameters/);
     expect(out).toMatch(/- old-thing/);
-    expect(out).toContain('Plan: 0 to create, 1 to update, 1 unchanged, 1 to delete.');
+    expect(out).toContain(
+      'Plan: 0 to create, 1 to update, 1 unchanged, 1 to delete.',
+    );
   });
 
   it('refuses (exit 2) when the Live System is deployed in another environment', async () => {
@@ -357,27 +384,30 @@ describe('plan', () => {
 });
 
 describe('deploy', () => {
-  const submitOk = () => [
+  /** superagent (the SDK client): blueprint and validation, first run. */
+  const registerOk = () => [
     {status: 404}, // blueprint GET: not registered
     {status: 201}, // blueprint POST
     {status: 404}, // validate: live system exists?
     {status: 200, body: validResult}, // validate
-    {status: 404}, // deploy: live system exists?
-    {status: 201}, // live system POST
   ];
   /** The same, for a Live System that is already deployed (an update). */
-  const submitUpdate = () => [
+  const registerUpdate = () => [
     {status: 200, body: {}}, // blueprint GET: registered
     {status: 200}, // blueprint PUT
     {status: 200, body: {}}, // validate: live system exists?
     {status: 200, body: validResult}, // validate
-    {status: 200, body: {}}, // deploy: live system exists?
-    {status: 202}, // live system PUT
   ];
+  /** The runner's own submit: the control plane answers with the new mutation. */
+  const created = (mutationId: string) =>
+    answer('POST /livesystems', {status: 200, body: {id: mutationId}});
+  const updated = (mutationId: string) =>
+    answer(`PUT ${LS_PATH}`, {status: 202, body: {id: mutationId}});
 
   it('registers the blueprint, submits, streams each component status and exits 0 when all are Active', async () => {
-    h.state.queue = submitOk();
+    h.state.queue = registerOk();
     answer(LS_PATH, {status: 404}); // before the deploy: a new Live System
+    created('m-1');
     remote('Mutating', 'm-1', [
       remoteComponent('main-network', 'Instantiating'),
       remoteComponent('app-subnet', 'Unknown'),
@@ -389,13 +419,14 @@ describe('deploy', () => {
     remote('Active', 'm-1', allActive());
     const code = await runCli(['deploy', 'infra.ts'], deps());
     expect(code).toBe(0);
-    expect(h.requests.map(r => `${r.method} ${new URL(r.url).pathname}`)).toEqual([
+    expect(
+      h.requests.map(r => `${r.method} ${new URL(r.url).pathname}`),
+    ).toEqual([
       `GET ${LS_PATH}`,
       `GET ${BP_PATH}`,
       `POST ${BP_PATH}`,
       `GET ${LS_PATH}`,
       'POST /livesystems/validate',
-      `GET ${LS_PATH}`,
       'POST /livesystems',
       `GET ${LS_PATH}`,
       `GET ${mutationPath('m-1')}`,
@@ -412,12 +443,50 @@ describe('deploy', () => {
       'CHECK Component status  component=app-subnet status=Instantiating',
       'CHECK Component status  component=app-subnet status=Active',
     ]);
-    expect(lines.at(-1)).toMatch(/INFO  Live System Active  system=Personal\/owner-1\/team\/net-dev/);
+    expect(lines.at(-1)).toMatch(
+      /INFO  Live System Active  system=Personal\/owner-1\/team\/net-dev/,
+    );
+  });
+
+  it('sends the same request body the SDK client sends', async () => {
+    // A link and a component reference too, so every part of the body is compared.
+    const [first, ...rest] = deployment.liveSystem.components;
+    const ls = {
+      ...deployment.liveSystem,
+      components: [
+        {
+          ...first,
+          links: [{componentId: 'app-subnet', settings: {port: 443}}],
+          reference: {liveSystemId: 'Personal/o/bc/other', componentId: 'x'},
+        },
+        ...rest,
+      ],
+    } as typeof deployment.liveSystem;
+    h.state.queue = [{status: 200, body: {}}, {status: 202}]; // exists; PUT
+    await createFractalCloudClient({
+      clientId: CLIENT_ID,
+      clientSecret: SECRET,
+      baseUrl: 'https://api.test',
+      retry: false,
+    }).liveSystems.deploy(ls, {mode: 'fire-and-forget', skipValidation: true});
+    const sdkPut = h.sent.find(s => s.method === 'PUT');
+    expect(sdkPut?.url).toBe(`https://api.test${LS_PATH}`);
+    expect(liveSystemBody(ls)).toEqual(sdkPut?.body);
+    // And the runner's submit sends exactly that body, to the same URL.
+    updated('m-2');
+    const id = await createFetchSubmitApi(
+      {clientId: CLIENT_ID, clientSecret: SECRET, baseUrl: 'https://api.test'},
+      fakeFetch,
+    ).submit(ls, true);
+    expect(id).toBe('m-2');
+    const runnerPut = h.sent.filter(s => s.method === 'PUT').at(-1);
+    expect(runnerPut).toEqual(sdkPut);
   });
 
   it('exits 1 and shows the reason when a component fails', async () => {
-    h.state.queue = submitOk();
+    h.state.queue = registerOk();
     answer(LS_PATH, {status: 404});
+    created('m-1');
     remote('FailedMutation', 'm-1', [
       remoteComponent('main-network', 'Active'),
       remoteComponent('app-subnet', 'Failed', {
@@ -428,15 +497,41 @@ describe('deploy', () => {
     const code = await runCli(['deploy', 'infra.ts'], deps());
     expect(code).toBe(1);
     const out = lines.join('\n');
-    expect(out).toMatch(/ERROR Live System deployment failed.*status=FailedMutation/);
+    expect(out).toMatch(
+      /ERROR Live System deployment failed.*status=FailedMutation/,
+    );
     expect(out).toMatch(
       /ERROR Component failed  component=app-subnet status=Failed code=InvalidSubnet reason="CIDR overlaps 10\.0\.0\.0\/24"/,
     );
   });
 
-  it('exits 1 on a timeout, naming the components that are not Active', async () => {
-    h.state.queue = submitOk();
+  it.each([
+    'Drifted',
+    'ReconcileRequested',
+    'ManualOverride',
+    'ExternallyManaged',
+  ])('exits 0 when a component settles as %s, and says so', async status => {
+    h.state.queue = registerOk();
     answer(LS_PATH, {status: 404});
+    created('m-1');
+    remote('Active', 'm-1', [
+      remoteComponent('main-network', status),
+      remoteComponent('app-subnet', 'Active'),
+    ]);
+    const code = await runCli(['deploy', 'infra.ts', '--timeout', '1'], deps());
+    expect(code).toBe(0);
+    expect(lines.join('\n')).toMatch(
+      new RegExp(
+        `WARN  Component settled as ${status}  component=main-network status=${status}`,
+      ),
+    );
+    expect(lines.join('\n')).not.toContain('timed out');
+  });
+
+  it('exits 1 on a timeout, naming the components that are not settled', async () => {
+    h.state.queue = registerOk();
+    answer(LS_PATH, {status: 404});
+    created('m-1');
     for (let i = 0; i < 20; i++) {
       remote('Mutating', 'm-1', [
         remoteComponent('main-network', 'Active'),
@@ -452,13 +547,14 @@ describe('deploy', () => {
     );
   });
 
-  it('does not accept a stale Active from before the update: waits for the new mutation', async () => {
-    h.state.queue = submitUpdate();
+  it('does not accept a stale Active from before the update: waits for its own mutation', async () => {
+    h.state.queue = registerUpdate();
     remote('Active', 'm-old', allActive()); // before the deploy
+    updated('m-new');
     // The first reads after the PUT still show the previous mutation, Active.
     remote('Active', 'm-old', allActive());
     remote('Active', 'm-old', allActive());
-    // Then the update is picked up, and it fails.
+    // Then this deploy's mutation, which fails.
     remote('FailedMutation', 'm-new', [
       remoteComponent('main-network', 'Active'),
       remoteComponent('app-subnet', 'Failed', {
@@ -471,8 +567,8 @@ describe('deploy', () => {
     expect(lines.join('\n')).not.toContain('Live System Active');
   });
 
-  it('does not accept a stale Failed from before the update: waits for the new mutation', async () => {
-    h.state.queue = submitUpdate();
+  it('does not accept a stale Failed from before the update: waits for its own mutation', async () => {
+    h.state.queue = registerUpdate();
     const failed = () => [
       remoteComponent('main-network', 'Active'),
       remoteComponent('app-subnet', 'Failed', {
@@ -480,6 +576,7 @@ describe('deploy', () => {
       }),
     ];
     remote('FailedMutation', 'm-old', failed()); // before the deploy
+    updated('m-new');
     remote('FailedMutation', 'm-old', failed()); // stale, after the PUT
     remote('Mutating', 'm-new', [
       remoteComponent('main-network', 'Active'),
@@ -489,6 +586,51 @@ describe('deploy', () => {
     const code = await runCli(['deploy', 'infra.ts'], deps());
     expect(code).toBe(0);
     expect(lines.join('\n')).not.toContain('old failure');
+  });
+
+  it('never takes another deploy’s mutation as its own: waits for the id its submit returned', async () => {
+    h.state.queue = registerUpdate();
+    remote('Active', 'm-old', allActive()); // before the deploy
+    updated('m-mine');
+    // Someone else's mutation, which fails, then this deploy's, which settles.
+    remote('FailedMutation', 'm-theirs', [
+      remoteComponent('main-network', 'Active'),
+      remoteComponent('app-subnet', 'Failed', {
+        lastOperationStatusMessage: 'their failure',
+      }),
+    ]);
+    remote('Active', 'm-mine', allActive());
+    const code = await runCli(['deploy', 'infra.ts'], deps());
+    expect(code).toBe(0);
+    expect(lines.join('\n')).not.toContain('their failure');
+  });
+
+  it('exits 1 when its mutation never becomes current', async () => {
+    h.state.queue = registerUpdate();
+    remote('Active', 'm-old', allActive());
+    updated('m-new');
+    for (let i = 0; i < 20; i++) {
+      remote('Active', 'm-old', allActive());
+    }
+    const code = await runCli(['deploy', 'infra.ts', '--timeout', '1'], deps());
+    expect(code).toBe(1);
+    expect(lines.join('\n')).toMatch(/not picked up[\s\S]*m-new/);
+  });
+
+  it('exits 1 with the reason when the control plane refuses the submit, without the secret', async () => {
+    h.state.queue = registerUpdate();
+    remote('Active', 'm-old', allActive());
+    answer(`PUT ${LS_PATH}`, {
+      status: 400,
+      body: {reasonCode: 'BlueprintDoesNotExist', message: `bad ${SECRET}`},
+    });
+    const code = await runCli(['deploy', 'infra.ts'], deps());
+    expect(code).toBe(1);
+    const out = lines.join('\n');
+    expect(out).toMatch(
+      /PUT \/livesystems\/.* answered 400 BlueprintDoesNotExist/,
+    );
+    expect(out).toContain('blueprints.create');
   });
 
   describe('without mutation ids from the control plane', () => {
@@ -505,9 +647,10 @@ describe('deploy', () => {
         },
       });
 
-    it('takes a lasting Active as the outcome only after the grace reads', async () => {
-      h.state.queue = submitUpdate();
+    it('takes a lasting Active as the outcome only after the grace reads, and warns', async () => {
+      h.state.queue = registerUpdate();
       inline('Active', allActive()); // before the deploy
+      answer(`PUT ${LS_PATH}`, {status: 202, body: {}});
       for (let i = 0; i < 10; i++) {
         inline('Active', allActive());
       }
@@ -515,12 +658,13 @@ describe('deploy', () => {
       const reads = h.requests.filter(
         r => r.method === 'GET' && r.url.endsWith(LS_PATH),
       );
-      // superagent: validate + deploy existence checks; fetch: before + polls.
-      expect(reads.length).toBe(2 + 1 + GRACE_READS + 1);
+      // superagent: validate's existence check; fetch: before + polls.
+      expect(reads.length).toBe(1 + 1 + GRACE_READS + 1);
+      expect(lines.join('\n')).toMatch(/WARN .*without proof/);
     });
 
     it('waits through a stale Failed until a not-yet-finished state is seen', async () => {
-      h.state.queue = submitUpdate();
+      h.state.queue = registerUpdate();
       const failed = () => [
         remoteComponent('main-network', 'Active'),
         remoteComponent('app-subnet', 'Failed', {
@@ -528,6 +672,7 @@ describe('deploy', () => {
         }),
       ];
       inline('FailedMutation', failed()); // before the deploy
+      answer(`PUT ${LS_PATH}`, {status: 202, body: {}});
       inline('FailedMutation', failed()); // stale
       inline('Mutating', [
         remoteComponent('main-network', 'Active'),
@@ -539,21 +684,13 @@ describe('deploy', () => {
     });
   });
 
-  it('exits 1 when the control plane never picks the update up', async () => {
-    h.state.queue = submitUpdate();
-    remote('Active', 'm-old', allActive());
-    for (let i = 0; i < 20; i++) {
-      remote('Active', 'm-old', allActive());
-    }
-    const code = await runCli(['deploy', 'infra.ts', '--timeout', '1'], deps());
-    expect(code).toBe(1);
-    expect(lines.join('\n')).toMatch(/not picked up/);
-  });
-
   it('refuses (exit 2) before any write when the Live System is deployed in another environment', async () => {
-    h.state.queue = submitUpdate();
+    h.state.queue = registerUpdate();
     remote('Active', 'm-old', allActive(), 'dev');
-    const code = await runCli(['deploy', 'infra.ts', '--env', 'staging'], deps());
+    const code = await runCli(
+      ['deploy', 'infra.ts', '--env', 'staging'],
+      deps(),
+    );
     expect(code).toBe(2);
     expect(writes()).toEqual([]);
     const out = lines.join('\n');
@@ -563,7 +700,7 @@ describe('deploy', () => {
   });
 
   it('refuses (exit 2) before any write when the deployed environment cannot be read', async () => {
-    h.state.queue = submitUpdate();
+    h.state.queue = registerUpdate();
     answer(LS_PATH, {status: 200, body: {status: 'Active'}});
     const code = await runCli(['deploy', 'infra.ts'], deps());
     expect(code).toBe(2);
@@ -592,11 +729,14 @@ describe('deploy', () => {
   });
 
   it('returns after submitting with --no-wait', async () => {
-    h.state.queue = submitOk();
+    h.state.queue = registerOk();
     answer(LS_PATH, {status: 404});
+    created('m-1');
     expect(await runCli(['deploy', 'infra.ts', '--no-wait'], deps())).toBe(0);
     expect(
-      h.requests.filter(r => r.method === 'GET' && r.url.includes('/mutations/')),
+      h.requests.filter(
+        r => r.method === 'GET' && r.url.includes('/mutations/'),
+      ),
     ).toEqual([]);
     expect(lines.join('\n')).toContain('not waiting');
   });
@@ -623,8 +763,9 @@ describe('deploy', () => {
   });
 
   it('never prints the secret, even when the file name contains it', async () => {
-    h.state.queue = submitOk();
+    h.state.queue = registerOk();
     answer(LS_PATH, {status: 404});
+    created('m-1');
     remote('Active', 'm-1', allActive());
     await runCli(['deploy', `${SECRET}.ts`, '--name', 'nope'], deps());
     expect(lines.join('\n')).toContain('***SECRET REDACTED***');
@@ -646,6 +787,18 @@ describe('destroy', () => {
     expect(writes()).toEqual([
       {method: 'DELETE', url: `https://api.test${LS_PATH}`},
     ]);
+    expect(lines.join('\n')).toContain('Live System deleted');
+  });
+
+  it('takes a Live System still served with status Deleted as gone', async () => {
+    h.state.queue = [{status: 202}];
+    remote('Active', 'm-1', allActive());
+    for (let i = 0; i < 20; i++) {
+      answer(LS_PATH, {status: 200, body: {status: 'Deleted'}});
+    }
+    expect(
+      await runCli(['destroy', 'infra.ts', '--yes', '--timeout', '1'], deps()),
+    ).toBe(0);
     expect(lines.join('\n')).toContain('Live System deleted');
   });
 

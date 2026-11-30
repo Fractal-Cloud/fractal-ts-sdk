@@ -262,7 +262,7 @@ npx @fractal_cloud/sdk destroy infra.ts --env dev --yes
 
 | Command | What it does | Requests |
 |---|---|---|
-| `deploy <file>` | The local checks; registers the blueprint (create, or update in place); the control plane's parameter validation, printing every issue; submits the Live System; then prints each component's status as it changes until all are Active. A failed component prints its status, error code and the agent's reason. | reads and writes |
+| `deploy <file>` | The local checks; registers the blueprint (create, or update in place); the control plane's parameter validation, printing every issue; submits the Live System; then prints each component's status as it changes until this deploy's mutation has settled: the Live System Active and every component Active, or settled otherwise (Drifted, ReconcileRequested, ManualOverride or ExternallyManaged, each named in a warning). A failed component prints its status, error code and the agent's reason. | reads and writes |
 | `validate <file>` | The local checks, then the control plane's parameter validation. `--offline`: local checks only. | GET, and the validation POST, which changes nothing |
 | `plan <file>` | The blueprint (`+` to register, `~` registered) and each component: `+` create, `~` update (naming what differs: type, parameters, dependencies, links), `=` unchanged, `-` delete (deployed, not in the file: a deploy sends the whole Live System). | GET only |
 | `destroy <file> --yes` | Deletes the Live System and waits until it is gone. The blueprint stays registered. Without `--yes` it says what it would delete and sends nothing. | DELETE, then GET |

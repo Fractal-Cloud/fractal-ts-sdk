@@ -12,8 +12,9 @@ import {watchDeployment} from '../watch_deployment';
  * `fractal-sdk deploy <file>`: the local checks; read the deployed Live System,
  * if any, and refuse (2) when it is in another environment; register the
  * blueprint (when the file exports the Fractal); the control plane's
- * validation; submit the Live System; then stream component status until all
- * are Active (0) or something fails (1). `--no-wait` returns once submitted.
+ * validation; submit the Live System; then stream component status until this
+ * submission's mutation has settled (0) or something fails (1). `--no-wait`
+ * returns once submitted.
  */
 export const deployCommand = async (
   cmd: CliCommand,
@@ -54,20 +55,22 @@ export const deployCommand = async (
     environment: environmentText(ls),
     components: ls.components.length,
   });
-  // Validated just above, with every issue printed; the SDK's fire-and-forget
-  // deploy would repeat it silently.
-  await client.liveSystems.deploy(ls, {
-    mode: 'fire-and-forget',
-    skipValidation: true,
-  });
+  // Submitted by the runner, not the client's deploy: the control plane answers
+  // with this submission's mutation, which is what the wait below is for.
+  const mutationId = await deps
+    .createSubmitApi(cfg)
+    .submit(ls, before !== null);
   if (!cmd.wait) {
-    out.info('Submitted; not waiting (--no-wait)', {system});
+    out.info('Submitted; not waiting (--no-wait)', {
+      system,
+      mutation: mutationId,
+    });
     return 0;
   }
   return watchDeployment(
     ls,
     system,
-    before,
+    {before, mutationId},
     api,
     deps,
     out,

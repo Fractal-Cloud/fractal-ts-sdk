@@ -11,12 +11,26 @@ export const POLL_INTERVAL_MS = 5_000;
 
 /**
  * When the control plane reports no mutation id, how many reads showing only
- * the outcome of an earlier deploy (Active, or failed) are waited through
+ * the outcome of an earlier deploy (settled, or failed) are waited through
  * before that outcome is taken as this deploy's.
  */
 export const GRACE_READS = 6;
 
-const HEALTHY_COMPONENT = new Set(['Active', 'Ready']);
+/**
+ * A component whose resource stands and whose agent has nothing left to do:
+ * fractal-livesystems' `LiveSystemComponentStatusExtensions.IsSettled`
+ * (Active; Drifted and ReconcileRequested, managed and being reconciled;
+ * ManualOverride and ExternallyManaged, hands-off). `Ready` is not a component
+ * status there; it is kept as the SDK's own wait mode accepts it.
+ */
+export const SETTLED_COMPONENT: ReadonlySet<string> = new Set([
+  'Active',
+  'Drifted',
+  'ReconcileRequested',
+  'ManualOverride',
+  'ExternallyManaged',
+  'Ready',
+]);
 const FAILED_COMPONENT = new Set(['Failed']);
 const FAILED_LIVE_SYSTEM = new Set(['FailedMutation', 'Error']);
 
@@ -30,19 +44,17 @@ const componentFields = (c: RemoteComponent) => ({
   reason: c.lastOperationStatusMessage,
 });
 
-/** Whether `remote` shows a finished deploy of `ls`: failed, or all Active. */
-const isSettled = (ls: LiveSystem, remote: RemoteLiveSystem): boolean => {
-  if (
-    FAILED_LIVE_SYSTEM.has(remote.status) ||
-    remote.components.some(c => FAILED_COMPONENT.has(c.status))
-  ) {
-    return true;
-  }
+const hasFailed = (remote: RemoteLiveSystem): boolean =>
+  FAILED_LIVE_SYSTEM.has(remote.status) ||
+  remote.components.some(c => FAILED_COMPONENT.has(c.status));
+
+/** Whether the Live System is Active and every component of `ls` settled. */
+const allSettled = (ls: LiveSystem, remote: RemoteLiveSystem): boolean => {
   const byId = new Map(remote.components.map(c => [c.id, c] as const));
   return (
     remote.status === 'Active' &&
     ls.components.every(c =>
-      HEALTHY_COMPONENT.has(byId.get(c.id)?.status ?? ''),
+      SETTLED_COMPONENT.has(byId.get(c.id)?.status ?? ''),
     )
   );
 };
@@ -76,30 +88,36 @@ export const readStatus = async (
 };
 
 /**
- * Stream each component's status as it changes until the Live System and
- * every component of `ls` are Active (0), or something failed or the time ran
- * out (1, with each failed or unfinished component's status and reason).
+ * Stream each component's status as it changes until the Live System is
+ * Active with every component of `ls` settled (0; a component settled other
+ * than Active is named in a WARN line), or something failed or the time ran
+ * out (1, with each failed or unsettled component's status and reason).
  *
- * `before` is the Live System as it was before this deploy (null when it did
- * not exist). Until the control plane shows this deploy's mutation, what it
- * reports is an earlier deploy's outcome, and is not taken as this one's: the
- * current mutation id must differ from `before`'s, or, without mutation ids,
- * a not-yet-finished state must be seen first (or GRACE_READS reads pass).
+ * Only this deploy's outcome counts. `mutationId` is the mutation the control
+ * plane created for this submission: nothing is judged until it is the
+ * current one. Without it, `before` (the Live System before this deploy, null
+ * when new) is used: the current mutation id must differ from `before`'s, or,
+ * with no mutation ids at all, a not-yet-finished state must be seen first
+ * (after GRACE_READS reads the state is taken as it is, with a warning).
  */
 export const watchDeployment = async (
   ls: LiveSystem,
   system: string,
-  before: RemoteLiveSystem | null,
+  submission: {
+    readonly before: RemoteLiveSystem | null;
+    readonly mutationId: string | undefined;
+  },
   api: ReadOnlyApi,
   deps: CliDeps,
   out: CliOutput,
   timeoutMinutes: number,
 ): Promise<number> => {
+  const {before, mutationId} = submission;
   const startMs = deps.now();
   const deadline = startMs + timeoutMinutes * 60_000;
   const seen = new Map<string, string>();
   let last: RemoteLiveSystem | null = null;
-  let current = before === null;
+  let current = mutationId === undefined && before === null;
   let reads = 0;
   let waitingShown = false;
   while (deps.now() < deadline) {
@@ -113,17 +131,33 @@ export const watchDeployment = async (
       continue;
     }
     reads++;
-    if (!current && before !== null) {
-      current =
-        before.mutationId !== undefined && remote.mutationId !== undefined
-          ? remote.mutationId !== before.mutationId
-          : !isSettled(ls, remote) || reads > GRACE_READS;
+    if (!current) {
+      if (mutationId !== undefined && remote.mutationId !== undefined) {
+        current = remote.mutationId === mutationId;
+      } else if (
+        before?.mutationId !== undefined &&
+        remote.mutationId !== undefined
+      ) {
+        current = remote.mutationId !== before.mutationId;
+      } else {
+        const finished = hasFailed(remote) || allSettled(ls, remote);
+        current = !finished || reads > GRACE_READS;
+        if (current && finished) {
+          out.warn(
+            'Taking the reported state as this deploy’s outcome without proof ' +
+              'it was picked up: the control plane reports no mutation id',
+            {system, status: remote.status},
+          );
+        }
+      }
     }
     if (!current) {
       if (!waitingShown) {
         waitingShown = true;
         out.check('Waiting for the control plane to pick up this deploy', {
           system,
+          mutation: mutationId,
+          current: remote.mutationId,
           status: remote.status,
         });
       }
@@ -136,10 +170,10 @@ export const watchDeployment = async (
         out.check('Component status', {component: c.id, status: c.status});
       }
     }
-    const failed = remote.components.filter(c =>
-      FAILED_COMPONENT.has(c.status),
-    );
-    if (failed.length > 0 || FAILED_LIVE_SYSTEM.has(remote.status)) {
+    if (hasFailed(remote)) {
+      const failed = remote.components.filter(c =>
+        FAILED_COMPONENT.has(c.status),
+      );
       out.error('Live System deployment failed', {
         system,
         status: remote.status,
@@ -148,13 +182,19 @@ export const watchDeployment = async (
       const culprits =
         failed.length > 0
           ? failed
-          : remote.components.filter(c => !HEALTHY_COMPONENT.has(c.status));
+          : remote.components.filter(c => !SETTLED_COMPONENT.has(c.status));
       for (const c of culprits) {
         out.error('Component failed', componentFields(c));
       }
       return 1;
     }
-    if (isSettled(ls, remote)) {
+    if (allSettled(ls, remote)) {
+      const local = new Set(ls.components.map(c => c.id));
+      for (const c of remote.components) {
+        if (local.has(c.id) && c.status !== 'Active') {
+          out.warn(`Component settled as ${c.status}`, componentFields(c));
+        }
+      }
       out.info('Live System Active', {system, elapsed: elapsed(deps, startMs)});
       return 0;
     }
@@ -162,7 +202,7 @@ export const watchDeployment = async (
   if (!current) {
     out.error('Deploy not picked up by the control plane before the timeout', {
       system,
-      mutation: before?.mutationId,
+      mutation: mutationId ?? before?.mutationId,
       elapsed: elapsed(deps, startMs),
       timeoutMinutes,
     });
@@ -174,8 +214,8 @@ export const watchDeployment = async (
     timeoutMinutes,
   });
   for (const c of last?.components ?? []) {
-    if (!HEALTHY_COMPONENT.has(c.status)) {
-      out.error('Component not Active', componentFields(c));
+    if (!SETTLED_COMPONENT.has(c.status)) {
+      out.error('Component not settled', componentFields(c));
     }
   }
   return 1;
