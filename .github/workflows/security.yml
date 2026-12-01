@@ -75,7 +75,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # A pull request walks the commits between its base and head; the other modes read the tree.
-          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+          # Strings, not numbers: 0 is falsy in an expression, so `cond && 0 || 1` is always 1.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
           persist-credentials: false
 
       # The release binary, not gitleaks-action, which needs a paid license for organization repositories.
@@ -99,6 +100,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
+          set -euo pipefail
+          # gitleaks logs a git error, scans 0 commits and exits 0 when the range is not in the
+          # clone, so a missing commit has to fail here instead of passing as "no leaks found".
+          for sha in "$BASE_SHA" "$HEAD_SHA"; do
+            if ! git cat-file -e "${sha}^{commit}" 2> /dev/null; then
+              echo "::error::$sha is not in the checkout, so the commits of this pull request cannot be scanned."
+              exit 1
+            fi
+          done
           "$RUNNER_TEMP/gitleaks" git --log-opts="${BASE_SHA}..${HEAD_SHA}" \
             --redact --no-banner --exit-code 1 .
 
