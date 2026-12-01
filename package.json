@@ -27,7 +27,20 @@
         "types": "./dist/model/index.d.cts",
         "default": "./dist/model/index.cjs"
       }
+    },
+    "./deployment": {
+      "import": {
+        "types": "./dist/deployment/index.d.mts",
+        "default": "./dist/deployment/index.mjs"
+      },
+      "require": {
+        "types": "./dist/deployment/index.d.cts",
+        "default": "./dist/deployment/index.cjs"
+      }
     }
+  },
+  "bin": {
+    "fractal-sdk": "dist/cli.mjs"
   },
   "files": [
     "dist",
@@ -41,7 +54,7 @@
     "build": "tsdown",
     "build:docs": "typedoc --entryPointStrategy Expand --exclude \"**/*+(.test|.e2e).ts\" --out docs/api src",
     "dev": "tsdown --watch",
-    "typecheck": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc -p tsconfig.guides.json && node scripts/check-unused-test-imports.mjs",
+    "typecheck": "node node_modules/typescript7/bin/tsc --noEmit && node node_modules/typescript7/bin/tsc -p tsconfig.guides.json && node node_modules/typescript7/bin/tsc -p tsconfig.examples.json && node scripts/check-unused-test-imports.mjs",
     "test": "npm run typecheck && vitest run --coverage",
     "test:watch": "vitest",
     "lint": "gts lint",

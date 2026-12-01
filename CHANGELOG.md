@@ -9,6 +9,36 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## Unreleased
+
+### Added — one-file projects: `npx @fractal_cloud/sdk deploy infra.ts`
+
+- A `fractal-sdk` command (the package's `bin`, so also `npx @fractal_cloud/sdk <command>`) runs a
+  project that is a single TypeScript file, with no `package.json`, `tsconfig.json`, compile step,
+  `npm install` or deploy script. Commands: `deploy`, `validate` (`--offline` for local checks
+  only), `plan` (GET requests only), `destroy` (`--yes`) and `init` (a `tsconfig.json` for the
+  editor only).
+- `deploy` registers the blueprint, prints the control plane's validation issues, submits the Live
+  System and prints each component's status as it changes until every component has settled
+  (Active, or Drifted, ReconcileRequested, ManualOverride or ExternallyManaged, which are named in a
+  warning); a failed component prints its error code and the agent's reason. Only this deploy's
+  outcome counts: the runner waits for the mutation the control plane created for this submission
+  (its answer to the submit), never an earlier or another deploy's. Exit code `0` or `1` (`2` for a
+  bad command line). `destroy` treats a Live System served with status `Deleted` as gone.
+- The file's default export is `defineDeployment({fractal, liveSystem})`, from the new entry point
+  `@fractal_cloud/sdk/deployment`; named exports are chosen with `--name`. `--env` (or
+  `FRACTAL_ENVIRONMENT`) picks the environment of a new Live System; `deploy`, `plan` and
+  `destroy` refuse (exit `2`) a Live System that is deployed in another environment, since its id
+  does not include the environment. Credentials come from `FRACTAL_CLIENT_ID` /
+  `FRACTAL_CLIENT_SECRET` (or `SERVICE_ACCOUNT_ID` / `SERVICE_ACCOUNT_SECRET`) and are redacted from
+  every line printed.
+- The runner needs Node.js 22.18 or later (native type stripping); no TypeScript compiler or
+  bundler is added as a dependency.
+
+Nothing changes for code that imports the library: the package root and `./model` export the same
+names from the same files, no dependency or peer dependency is added, and importing the library
+never loads the runner.
+
 ## 3.0.0
 
 ### Breaking — what to change when upgrading
