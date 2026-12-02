@@ -63,6 +63,8 @@ export type ComponentState = {
    * (see the VM output-field contract). Never contains raw secrets — only references.
    */
   outputFields: Record<string, string>;
+  /** The provider the component's offer is realized on (`AWS`, `GCP`, `Azure`, `CaaS`, …). */
+  provider?: string;
 };
 
 /**
@@ -73,23 +75,39 @@ export type ComponentState = {
 export type LiveSystemState = {
   status: string;
   components: Record<string, ComponentState>;
+  /** The Fractal it instantiates, `<boundedContext>/<fractal>:<version>`. */
+  fractalId?: string;
 };
 
-// Control-plane GET /livesystems/{id} body shape (authoritative: mirrors the agent's LiveSystem /
-// LiveComponent serialization — `components[]` each carrying `id`, `status`, `outputFields`).
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+
+// `GET /livesystems/{id}` (fractal-livesystems `LiveSystemDto`): the Live System
+// itself, with NO components; they belong to its current mutation.
 type LiveSystemBody = {
   status?: string;
-  components?: Array<{
-    id?: string;
-    status?: string;
-    outputFields?: Record<string, unknown>;
-  }>;
+  fractalId?: string;
+  currentMutationId?: string;
 };
 
-const toLiveSystemState = (body: LiveSystemBody): LiveSystemState => {
+// `GET /livesystems/{id}/mutations/{mutationId}` (`LiveSystemMutationDto`): the
+// mutation's components keyed by id.
+type ComponentBody = {
+  status?: string;
+  outputFields?: Record<string, unknown>;
+  provider?: string;
+};
+type MutationBody = {
+  componentsById?: Record<string, ComponentBody>;
+};
+
+const toLiveSystemState = (
+  body: LiveSystemBody,
+  mutation: MutationBody | undefined,
+): LiveSystemState => {
   const components: Record<string, ComponentState> = {};
-  for (const c of body.components ?? []) {
-    if (!c.id) {
+  for (const [id, c] of Object.entries(mutation?.componentsById ?? {})) {
+    if (!isRecord(c)) {
       continue;
     }
     const outputFields: Record<string, string> = {};
@@ -103,14 +121,46 @@ const toLiveSystemState = (body: LiveSystemBody): LiveSystemState => {
             ? JSON.stringify(value)
             : String(value);
     }
-    components[c.id] = {status: c.status ?? '', outputFields};
+    components[id] = {
+      status: c.status ?? '',
+      outputFields,
+      ...(typeof c.provider === 'string' ? {provider: c.provider} : {}),
+    };
   }
-  return {status: body.status ?? '', components};
+  return {
+    status: body.status ?? '',
+    components,
+    ...(typeof body.fractalId === 'string' ? {fractalId: body.fractalId} : {}),
+  };
 };
 
 // ── id formatting (matches the Fractal Cloud API contract) ───────────────────
 const liveSystemId = (ls: LiveSystem): string =>
   `${bcString(ls.boundedContext)}/${pathSegment(ls.name)}`;
+
+/**
+ * The path of a Live System given as the model or as its id string
+ * `<ownerType>/<ownerId>/<boundedContext>/<name>`. Each part of a string id is
+ * percent-encoded, and one that is not four non-empty parts, or has a `.` or
+ * `..` part, is refused: it would name another path.
+ */
+const liveSystemPath = (target: LiveSystem | string): string => {
+  if (typeof target !== 'string') {
+    return liveSystemId(target);
+  }
+  const parts = target.split('/');
+  if (
+    parts.length !== 4 ||
+    parts.some(p => p === '' || p === '.' || p === '..')
+  ) {
+    throw new Error(
+      `'${target}' is not a Live System id: expected ` +
+        '<ownerType>/<ownerId>/<boundedContext>/<name>.',
+    );
+  }
+  return parts.map(pathSegment).join('/');
+};
+
 /** The Fractal (blueprint) this LiveSystem instantiates. Referenced by id only —
  *  the blueprint itself is registered by a separate operation. */
 const fractalApiId = (ls: LiveSystem): string =>
@@ -202,9 +252,6 @@ const liveSystemExists = async (
   );
   return existing.status === 200;
 };
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === 'object' && v !== null && !Array.isArray(v);
 
 /** An issue carries what `enforceValidation` and the error message read from it. */
 const isIssue = (v: unknown): boolean =>
@@ -401,18 +448,38 @@ const submit = async (
   }
 };
 
+/** `GET /livesystems/{path}`. */
 const fetchLiveSystem = async (
-  id: string,
+  path: string,
   cfg: ApiConfig,
 ): Promise<LiveSystemBody> => {
   const res = await send(cfg, () =>
-    superagent.get(apiUrl(cfg, `/livesystems/${id}`)).set(authHeaders(cfg)),
+    superagent.get(apiUrl(cfg, `/livesystems/${path}`)).set(authHeaders(cfg)),
   );
-  return res.body as LiveSystemBody;
+  return isRecord(res.body) ? (res.body as LiveSystemBody) : {};
 };
 
-const getStatus = async (id: string, cfg: ApiConfig): Promise<string> => {
-  return (await fetchLiveSystem(id, cfg)).status ?? '';
+const getStatus = async (path: string, cfg: ApiConfig): Promise<string> => {
+  return (await fetchLiveSystem(path, cfg)).status ?? '';
+};
+
+/** `GET /livesystems/{path}/mutations/{mutationId}`. */
+const fetchMutation = async (
+  path: string,
+  mutationId: string,
+  cfg: ApiConfig,
+): Promise<MutationBody> => {
+  const res = await send(cfg, () =>
+    superagent
+      .get(
+        apiUrl(
+          cfg,
+          `/livesystems/${path}/mutations/${pathSegment(mutationId)}`,
+        ),
+      )
+      .set(authHeaders(cfg)),
+  );
+  return isRecord(res.body) ? (res.body as MutationBody) : {};
 };
 
 const pollUntilActive = async (
@@ -526,14 +593,55 @@ export async function deployLiveSystem(
  * `fire-and-forget` deploy to poll for outputs, or any time to re-read the current state. The
  * returned shape is identical regardless of vendor.
  *
+ * Two reads, as the control plane serves a Live System: `GET /livesystems/{id}` (status, fractal
+ * id, current mutation id), then `GET /livesystems/{id}/mutations/{mutationId}` (the
+ * components, with status, output fields and provider).
+ *
  * @param target the model LiveSystem, or its live-system id string.
  */
 export async function liveSystemOutputs(
   target: LiveSystem | string,
   cfg: ApiConfig,
 ): Promise<LiveSystemState> {
-  const id = typeof target === 'string' ? target : liveSystemId(target);
-  return toLiveSystemState(await fetchLiveSystem(id, cfg));
+  const path = liveSystemPath(target);
+  const body = await fetchLiveSystem(path, cfg);
+  const mutationId = body.currentMutationId;
+  const mutation =
+    typeof mutationId === 'string' && mutationId !== ''
+      ? await fetchMutation(path, mutationId, cfg)
+      : undefined;
+  return toLiveSystemState(body, mutation);
+}
+
+/**
+ * Read one component's parameters as the Live System holds them now; `null` when the Live System
+ * or the component does not exist. For a component referencing another Live System's component,
+ * the referenced component's parameters.
+ *
+ * @param target the model LiveSystem, or its live-system id string.
+ */
+export async function liveSystemComponentParameters(
+  target: LiveSystem | string,
+  componentId: string,
+  cfg: ApiConfig,
+): Promise<Record<string, unknown> | null> {
+  const path = liveSystemPath(target);
+  const res = await send(cfg, () =>
+    superagent
+      .get(
+        apiUrl(
+          cfg,
+          `/livesystems/${path}/components/${pathSegment(componentId)}/parameters`,
+        ),
+      )
+      .ok(r => r.status === 200 || r.status === 404)
+      .set(authHeaders(cfg)),
+  );
+  if (res.status === 404) {
+    return null;
+  }
+  const body: unknown = res.body;
+  return isRecord(body) && isRecord(body.parameters) ? body.parameters : {};
 }
 
 /** Destroy a deployed LiveSystem. The blueprint it instantiated is untouched. */

@@ -64,6 +64,13 @@ const cloud = createFractalCloudClient({
 });
 const OWNER = '00000000-0000-0000-0000-000000000001';
 const LS_URL = `https://api.fractal.cloud/livesystems/Personal/${OWNER}/reusable-templates/acme-storage`;
+const MUTATION_ID = '6b0c3a52-9a3e-4f7e-8d65-1f2a0c9e4b11';
+
+/** `GET /livesystems/{id}/mutations/{mutationId}`: the components, keyed by id. */
+const mutation = (componentsById: Record<string, object>) => ({
+  status: 200,
+  body: {id: MUTATION_ID, status: 'Completed', componentsById},
+});
 
 function liveSystem() {
   return createFractal({
@@ -153,19 +160,14 @@ describe('liveSystems.deploy()', () => {
       {status: 201}, // LS create
       {status: 200, body: {status: 'Provisioning'}}, // poll 1
       {status: 200, body: {status: 'Active'}}, // poll 2
-      {
-        status: 200,
-        body: {
+      // wait-resolve: the Live System, then its current mutation's components
+      {status: 200, body: {status: 'Active', currentMutationId: MUTATION_ID}},
+      mutation({
+        uploads: {
           status: 'Active',
-          components: [
-            {
-              id: 'uploads',
-              status: 'Active',
-              outputFields: {privateIp: '10.0.0.5', sshPort: '22'},
-            },
-          ],
+          outputFields: {privateIp: '10.0.0.5', sshPort: '22'},
         },
-      }, // wait-resolve: read output fields
+      }),
     ];
     const state = await cloud.liveSystems.deploy(liveSystem(), {
       mode: 'wait',
@@ -181,6 +183,7 @@ describe('liveSystems.deploy()', () => {
       'GET',
       'GET',
       'GET',
+      'GET',
     ]);
     expect(state?.status).toBe('Active');
     expect(state?.components.uploads.outputFields).toEqual({
@@ -191,20 +194,14 @@ describe('liveSystems.deploy()', () => {
 
   it('outputs: reads per-component output fields (vendor-neutral shape)', async () => {
     h.state.queue = [
-      {
-        status: 200,
-        body: {
+      {status: 200, body: {status: 'Active', currentMutationId: MUTATION_ID}},
+      mutation({
+        'vllm-host': {
           status: 'Active',
-          components: [
-            {
-              id: 'vllm-host',
-              status: 'Active',
-              // numbers coerce to strings so the typed Record<string,string> holds
-              outputFields: {privateIp: '10.0.1.9', sshPort: 22, publicIp: ''},
-            },
-          ],
+          // numbers coerce to strings so the typed Record<string,string> holds
+          outputFields: {privateIp: '10.0.1.9', sshPort: 22, publicIp: ''},
         },
-      },
+      }),
     ];
     const state = await cloud.liveSystems.outputs(liveSystem());
     expect(state.status).toBe('Active');
@@ -214,30 +211,27 @@ describe('liveSystems.deploy()', () => {
       sshPort: '22',
       publicIp: '',
     });
-    expect(h.requests.map(r => r.method)).toEqual(['GET']);
+    expect(h.requests.map(r => `${r.method} ${r.url}`)).toEqual([
+      `GET ${LS_URL}`,
+      `GET ${LS_URL}/mutations/${MUTATION_ID}`,
+    ]);
   });
 
   it('outputs: a structured output field arrives as its JSON', async () => {
     h.state.queue = [
-      {
-        status: 200,
-        body: {
-          status: 'Active',
-          components: [
-            {
-              id: 'edge',
-              status: 'Instantiating',
-              outputFields: {
-                structured: [{name: 'a', value: 1}],
-                names: ['a', 'b'],
-                // The CloudFront offer publishes its records as JSON text already: passed through.
-                certificateValidationRecords:
-                  '[{"name":"_a1.example.com.","type":"CNAME","value":"_b2.acm-validations.aws."}]',
-              },
-            },
-          ],
+      {status: 200, body: {status: 'Active', currentMutationId: MUTATION_ID}},
+      mutation({
+        edge: {
+          status: 'Instantiating',
+          outputFields: {
+            structured: [{name: 'a', value: 1}],
+            names: ['a', 'b'],
+            // The CloudFront offer publishes its records as JSON text already: passed through.
+            certificateValidationRecords:
+              '[{"name":"_a1.example.com.","type":"CNAME","value":"_b2.acm-validations.aws."}]',
+          },
         },
-      },
+      }),
     ];
     const state = await cloud.liveSystems.outputs(liveSystem());
     const fields = state.components.edge.outputFields;

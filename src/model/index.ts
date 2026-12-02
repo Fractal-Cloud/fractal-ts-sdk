@@ -41,6 +41,10 @@ export type {BoundedContextDefinition} from './bounded_context/bounded_context_d
 // LiveSystem operation options + results (the operations live on the client).
 export type {DeployOptions, ComponentState, LiveSystemState} from './service';
 
+// A registered blueprint as read back (cloud.blueprints.get).
+export type {RegisteredBlueprint} from './blueprint/registered_blueprint';
+export type {RegisteredBlueprintComponent} from './blueprint/registered_blueprint_component';
+
 // The SDK's own check, before any request: every component names an offer type
 // an agent claims, and refers only to components of its Live System.
 export {LiveSystemStructureError} from './validation/live_system_structure_error';

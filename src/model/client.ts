@@ -20,21 +20,22 @@
 import superagent from 'superagent';
 import {catalogueComponentType} from './catalogue_component_types';
 import type {LiveSystem, PublishableFractal, SerializedComponent} from './core';
-import {
-  apiUrl,
-  authHeaders,
-  bcString,
-  pathSegment,
-  versionString,
-} from './http';
+import {apiUrl, authHeaders} from './http';
 import type {ApiConfig} from './http';
 import {send} from './api-error';
 import {
   deployLiveSystem,
   destroyLiveSystem,
+  liveSystemComponentParameters,
   liveSystemOutputs,
   validateLiveSystem,
 } from './service';
+import {
+  blueprintPath,
+  deleteBlueprint,
+  getBlueprint,
+} from './blueprint/service';
+import type {RegisteredBlueprint} from './blueprint/registered_blueprint';
 import type {ParameterValidationResult} from './validation/parameter_validation_result';
 import type {DeployOptions, LiveSystemState} from './service';
 import {
@@ -127,11 +128,7 @@ const blueprintBody = (
 const blueprintUrl = (
   cfg: FractalCloudClientConfig,
   f: PublishableFractal,
-): string =>
-  apiUrl(
-    cfg,
-    `/blueprints/${bcString(f.boundedContext)}/${pathSegment(f.fractalName)}/${versionString(f.version)}`,
-  );
+): string => apiUrl(cfg, blueprintPath(f));
 
 /** Upsert the blueprint: create it, or update it in place when that version
  *  already exists. Idempotent so re-running a deployment script is safe. */
@@ -192,6 +189,20 @@ export type FractalCloudClient = {
       fractal: PublishableFractal,
       opts?: CreateBlueprintOptions,
     ) => Promise<void>;
+    /**
+     * Read a registered blueprint, by its Fractal or its id string
+     * `<ownerType>/<ownerId>/<boundedContext>/<fractal>:<version>`; `null`
+     * when that version is not registered.
+     */
+    get: (
+      target: PublishableFractal | string,
+    ) => Promise<RegisteredBlueprint | null>;
+    /**
+     * Delete a registered blueprint version, by its Fractal or its id string.
+     * Destroy the Live Systems that instantiate it first. Deleting one that is
+     * not registered changes nothing.
+     */
+    delete: (target: PublishableFractal | string) => Promise<void>;
   };
   liveSystems: {
     /**
@@ -217,8 +228,19 @@ export type FractalCloudClient = {
     validate: (
       ls: LiveSystem,
     ) => Promise<ParameterValidationResult | undefined>;
-    /** Read a deployed LiveSystem's per-component output fields. */
+    /**
+     * Read a deployed LiveSystem: its status and fractal id, and each
+     * component's status, output fields and provider.
+     */
     outputs: (target: LiveSystem | string) => Promise<LiveSystemState>;
+    /**
+     * Read one component's parameters as the Live System holds them now;
+     * `null` when the Live System or the component does not exist.
+     */
+    componentParameters: (
+      target: LiveSystem | string,
+      componentId: string,
+    ) => Promise<Record<string, unknown> | null>;
     /** Destroy a deployed LiveSystem. Its blueprint stays registered. */
     destroy: (ls: LiveSystem) => Promise<void>;
   };
@@ -288,11 +310,15 @@ export const createFractalCloudClient = (
   },
   blueprints: {
     create: (fractal, opts = {}) => createBlueprint(cfg, fractal, opts),
+    get: target => getBlueprint(target, cfg),
+    delete: target => deleteBlueprint(target, cfg),
   },
   liveSystems: {
     deploy: (ls, opts) => deployLiveSystem(ls, cfg, opts),
     validate: ls => validateLiveSystem(ls, cfg),
     outputs: target => liveSystemOutputs(target, cfg),
+    componentParameters: (target, componentId) =>
+      liveSystemComponentParameters(target, componentId, cfg),
     destroy: ls => destroyLiveSystem(ls, cfg),
   },
   environments: {

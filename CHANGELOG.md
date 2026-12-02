@@ -11,6 +11,27 @@ of truth for what is on npm.
 
 ## Unreleased
 
+### Fixed — `liveSystems.outputs()` returns the components
+
+- `outputs()` (and the state a `wait` deploy resolves to) returned no components:
+  `GET /livesystems/{id}` serves the Live System without them. It now reads them from
+  the Live System's current mutation (`GET /livesystems/{id}/mutations/{mutationId}`),
+  as the `fractal-sdk` runner does: per component, status and output fields. A Live
+  System id given as a string must be `<ownerType>/<ownerId>/<boundedContext>/<name>`;
+  each part is percent-encoded.
+
+### Added — read a Live System or blueprint back
+
+- `LiveSystemState` gains `fractalId` and, per component, `provider`. Both optional.
+- `cloud.liveSystems.componentParameters(ls | liveSystemId, componentId)`: one
+  component's parameters as stored (`GET .../components/{componentId}/parameters`);
+  `null` when the Live System or component does not exist.
+- `cloud.blueprints.get(fractal | fractalId)` (`null` when not registered) and
+  `cloud.blueprints.delete(fractal | fractalId)`, on the existing
+  `/blueprints/{ownerType}/{ownerId}/{boundedContext}/{fractal}/{version}` route.
+  New types `RegisteredBlueprint`, `RegisteredBlueprintComponent`.
+- Development dependencies: `tsdown` 0.23.8, `cross-spawn` 7.1.2.
+
 ### Added — one-file projects: `npx @fractal_cloud/sdk deploy infra.ts`
 
 - A `fractal-sdk` command (the package's `bin`, so also `npx @fractal_cloud/sdk <command>`) runs a
