@@ -41,10 +41,6 @@ export type {BoundedContextDefinition} from './bounded_context/bounded_context_d
 // LiveSystem operation options + results (the operations live on the client).
 export type {DeployOptions, ComponentState, LiveSystemState} from './service';
 
-// A conditional deploy (`deploy(ls, {ifMatch})`) of a Live System that changed
-// since it was read.
-export {LiveSystemConflictError} from './live_system_conflict_error';
-
 // A registered blueprint as read back (cloud.blueprints.get).
 export type {RegisteredBlueprint} from './blueprint/registered_blueprint';
 export type {RegisteredBlueprintComponent} from './blueprint/registered_blueprint_component';

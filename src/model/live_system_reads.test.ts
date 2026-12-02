@@ -1,6 +1,6 @@
 /**
  * live_system_reads.test.ts — reading a deployed Live System the way the
- * control plane serves it, and deploying it back conditionally.
+ * control plane serves it.
  *
  * The bodies below are recorded in the shape fractal-livesystems serializes
  * (ASP.NET Core, camelCase, enums as strings):
@@ -15,58 +15,29 @@
 import {describe, it, expect, beforeEach, vi} from 'vitest';
 
 const h = vi.hoisted(() => {
-  const requests: {
-    method: string;
-    url: string;
-    body?: unknown;
-    headers: Record<string, string>;
-  }[] = [];
+  const requests: {method: string; url: string}[] = [];
   const state = {
-    queue: [] as {
-      status?: number;
-      body?: unknown;
-      header?: Record<string, string>;
-      throws?: unknown;
-    }[],
+    queue: [] as {status?: number; body?: unknown}[],
   };
   return {requests, state};
 });
 
 vi.mock('superagent', () => {
   const make = (method: string, url: string) => {
-    const req: Record<string, unknown> = {body: undefined};
-    const headers: Record<string, string> = {};
+    const req: Record<string, unknown> = {};
     req.ok = () => req;
-    req.set = (key: string | Record<string, string>, value?: string) => {
-      if (typeof key === 'string') {
-        headers[key] = value ?? '';
-      } else {
-        Object.assign(headers, key);
-      }
-      return req;
-    };
-    req.send = (b: unknown) => {
-      req.body = b;
-      return req;
-    };
-    req.then = (
-      resolve: (v: unknown) => unknown,
-      reject: (e: unknown) => unknown,
-    ) => {
-      h.requests.push({method, url, body: req.body, headers});
-      const next = h.state.queue.shift() ?? {status: 200, body: {}};
-      return next.throws === undefined
-        ? Promise.resolve({header: {}, ...next}).then(resolve, reject)
-        : Promise.reject(next.throws).then(resolve, reject);
+    req.set = () => req;
+    req.then = (resolve: (v: unknown) => unknown) => {
+      h.requests.push({method, url});
+      return Promise.resolve(
+        h.state.queue.shift() ?? {status: 200, body: {}},
+      ).then(resolve);
     };
     return req;
   };
   return {
     default: {
       get: (u: string) => make('GET', u),
-      post: (u: string) => make('POST', u),
-      put: (u: string) => make('PUT', u),
-      delete: (u: string) => make('DELETE', u),
     },
   };
 });
@@ -75,7 +46,6 @@ import {createFractal} from './core';
 import {ObjectStorage} from './components/storage';
 import {AwsS3} from './offers/storage';
 import {createFractalCloudClient} from './client';
-import {LiveSystemConflictError} from './live_system_conflict_error';
 
 const cloud = createFractalCloudClient({
   clientId: 'cid',
@@ -205,8 +175,6 @@ const MUTATION_BODY = {
   componentsBlocked: {},
 };
 
-const ETAG = '"0f3c9a7d2b1e4f5a6c7d8e9f0a1b2c3d4e5f6a7b"';
-
 beforeEach(() => {
   h.requests.length = 0;
   h.state.queue = [];
@@ -231,24 +199,14 @@ describe('liveSystems.outputs()', () => {
     });
   });
 
-  it("carries the Live System's fractal id, entity tag and each component's provider", async () => {
-    h.state.queue = [
-      {status: 200, body: LIVE_SYSTEM_BODY, header: {etag: ETAG}},
-      {status: 200, body: MUTATION_BODY},
-    ];
-    const state = await cloud.liveSystems.outputs(LS_ID);
-    expect(state.fractalId).toBe(FRACTAL_ID);
-    expect(state.etag).toBe(ETAG);
-    expect(state.components.uploads.provider).toBe('AWS');
-  });
-
-  it('has no entity tag when the control plane sends none', async () => {
+  it("carries the Live System's fractal id and each component's provider", async () => {
     h.state.queue = [
       {status: 200, body: LIVE_SYSTEM_BODY},
       {status: 200, body: MUTATION_BODY},
     ];
     const state = await cloud.liveSystems.outputs(LS_ID);
-    expect(state.etag).toBeUndefined();
+    expect(state.fractalId).toBe(FRACTAL_ID);
+    expect(state.components.uploads.provider).toBe('AWS');
   });
 
   it('reads no mutation when the Live System names no current one', async () => {
@@ -309,71 +267,5 @@ describe('liveSystems.componentParameters()', () => {
     expect(
       await cloud.liveSystems.componentParameters(LS_ID, 'missing'),
     ).toBeNull();
-  });
-});
-
-describe('liveSystems.deploy() with ifMatch', () => {
-  it('sends If-Match on the update', async () => {
-    h.state.queue = [{status: 200}, {status: 200}];
-    await cloud.liveSystems.deploy(liveSystem(), {
-      mode: 'fire-and-forget',
-      skipValidation: true,
-      ifMatch: ETAG,
-    });
-    const put = h.requests.find(r => r.method === 'PUT')!;
-    expect(put.url).toBe(LS_URL);
-    expect(put.headers['If-Match']).toBe(ETAG);
-  });
-
-  it('sends no If-Match without the option', async () => {
-    h.state.queue = [{status: 200}, {status: 200}];
-    await cloud.liveSystems.deploy(liveSystem(), {
-      mode: 'fire-and-forget',
-      skipValidation: true,
-    });
-    const put = h.requests.find(r => r.method === 'PUT')!;
-    expect('If-Match' in put.headers).toBe(false);
-  });
-
-  it('throws LiveSystemConflictError when the Live System changed since it was read (412)', async () => {
-    h.state.queue = [
-      {status: 200},
-      {
-        throws: {
-          status: 412,
-          response: {
-            status: 412,
-            body: {
-              reasonCode: 'LiveSystemChanged',
-              message: `Live System ${LS_ID} was changed since it was read.`,
-            },
-          },
-        },
-      },
-    ];
-    const error = await cloud.liveSystems
-      .deploy(liveSystem(), {
-        mode: 'fire-and-forget',
-        skipValidation: true,
-        ifMatch: ETAG,
-      })
-      .catch((e: unknown) => e);
-    expect(error).toBeInstanceOf(LiveSystemConflictError);
-    const conflict = error as LiveSystemConflictError;
-    expect(conflict.liveSystemId).toBe(LS_ID);
-    expect(conflict.message).toContain('Nothing was written');
-    expect(conflict.message).toContain('cloud.liveSystems.outputs');
-  });
-
-  it('creates nothing when the Live System it must match does not exist', async () => {
-    h.state.queue = [{status: 404}];
-    await expect(
-      cloud.liveSystems.deploy(liveSystem(), {
-        mode: 'fire-and-forget',
-        skipValidation: true,
-        ifMatch: ETAG,
-      }),
-    ).rejects.toBeInstanceOf(LiveSystemConflictError);
-    expect(h.requests.map(r => r.method)).toEqual(['GET']);
   });
 });

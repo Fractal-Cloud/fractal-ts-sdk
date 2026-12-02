@@ -229,9 +229,8 @@ export type FractalCloudClient = {
       ls: LiveSystem,
     ) => Promise<ParameterValidationResult | undefined>;
     /**
-     * Read a deployed LiveSystem: its status, fractal id and entity tag (for
-     * `deploy(ls, {ifMatch})`), and each component's status, output fields and
-     * provider.
+     * Read a deployed LiveSystem: its status and fractal id, and each
+     * component's status, output fields and provider.
      */
     outputs: (target: LiveSystem | string) => Promise<LiveSystemState>;
     /**

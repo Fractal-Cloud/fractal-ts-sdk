@@ -20,17 +20,12 @@ of truth for what is on npm.
   System id given as a string must be `<ownerType>/<ownerId>/<boundedContext>/<name>`;
   each part is percent-encoded.
 
-### Added — read a Live System or blueprint back, deploy conditionally
+### Added — read a Live System or blueprint back
 
-- `LiveSystemState` gains `fractalId`, `etag` (the `ETag` header of
-  `GET /livesystems/{id}`; undefined when none is served) and, per component,
-  `provider`. All optional.
+- `LiveSystemState` gains `fractalId` and, per component, `provider`. Both optional.
 - `cloud.liveSystems.componentParameters(ls | liveSystemId, componentId)`: one
   component's parameters as stored (`GET .../components/{componentId}/parameters`);
   `null` when the Live System or component does not exist.
-- `deploy(ls, {ifMatch})` sends `If-Match`. A Live System that changed since it was
-  read (HTTP 412), or does not exist, throws the new `LiveSystemConflictError` and
-  nothing is written. Without `ifMatch` a deploy is unconditional, as before.
 - `cloud.blueprints.get(fractal | fractalId)` (`null` when not registered) and
   `cloud.blueprints.delete(fractal | fractalId)`, on the existing
   `/blueprints/{ownerType}/{ownerId}/{boundedContext}/{fractal}/{version}` route.

@@ -36,7 +36,6 @@ import type {ParameterValidationResult} from './validation/parameter_validation_
 import {LiveSystemValidationError} from './validation/live_system_validation_error';
 import {LiveSystemStructureError} from './validation/live_system_structure_error';
 import {liveSystemProblems} from './live_system_problems';
-import {LiveSystemConflictError} from './live_system_conflict_error';
 
 const DEFAULT_POLL_INTERVAL_MS = 5_000;
 const DEFAULT_TIMEOUT_MS = 600_000;
@@ -53,15 +52,6 @@ export type DeployOptions = {
   skipValidation?: boolean;
   pollIntervalMs?: number;
   timeoutMs?: number;
-  /**
-   * Update the Live System only if it is still the one that was read: the
-   * `etag` of {@link LiveSystemState} (from `cloud.liveSystems.outputs`), sent
-   * verbatim as `If-Match`. When it changed since, or no longer exists, the
-   * deploy throws a `LiveSystemConflictError` and nothing is written. Absent
-   * (or `undefined`, as `etag` is when the control plane serves none), the
-   * deploy is unconditional.
-   */
-  ifMatch?: string;
 };
 
 /** Reconciliation state + published output fields of a single deployed component. */
@@ -87,11 +77,6 @@ export type LiveSystemState = {
   components: Record<string, ComponentState>;
   /** The Fractal it instantiates, `<boundedContext>/<fractal>:<version>`. */
   fractalId?: string;
-  /**
-   * The Live System's entity tag as the control plane served it (opaque, quoted),
-   * for `deploy(ls, {ifMatch: state.etag})`. Undefined when none is served.
-   */
-  etag?: string;
 };
 
 const isRecord = (v: unknown): v is Record<string, unknown> =>
@@ -118,7 +103,6 @@ type MutationBody = {
 
 const toLiveSystemState = (
   body: LiveSystemBody,
-  etag: string | undefined,
   mutation: MutationBody | undefined,
 ): LiveSystemState => {
   const components: Record<string, ComponentState> = {};
@@ -147,7 +131,6 @@ const toLiveSystemState = (
     status: body.status ?? '',
     components,
     ...(typeof body.fractalId === 'string' ? {fractalId: body.fractalId} : {}),
-    ...(etag === undefined ? {} : {etag}),
   };
 };
 
@@ -436,26 +419,14 @@ const submit = async (
   ls: LiveSystem,
   cfg: ApiConfig,
   exists: boolean,
-  ifMatch: string | undefined,
 ): Promise<void> => {
   const id = liveSystemId(ls);
   const url = apiUrl(cfg, `/livesystems/${id}`);
   const body = buildBody(ls);
-  if (!exists && ifMatch !== undefined) {
-    // A conditional deploy updates the Live System that was read; creating one
-    // instead would write what the caller never read.
-    throw new LiveSystemConflictError(id, 'does not exist');
-  }
   try {
     if (exists) {
       await send(cfg, () =>
-        superagent
-          .put(url)
-          .set({
-            ...authHeaders(cfg),
-            ...(ifMatch === undefined ? {} : {'If-Match': ifMatch}),
-          })
-          .send(body),
+        superagent.put(url).set(authHeaders(cfg)).send(body),
       );
     } else {
       await send(cfg, () =>
@@ -470,9 +441,6 @@ const submit = async (
     // SYNCHRONOUSLY (a bad URL, a mocked client) never reaches `send`'s try, so
     // this is the only place that would see the raw object.
     const sanitized = sanitizeApiError(err, cfg);
-    if (sanitized.status === 412 && ifMatch !== undefined) {
-      throw new LiveSystemConflictError(id, 'was changed since it was read');
-    }
     if (sanitized.reasonCode === 'OfferParametersInvalid') {
       throw new LiveSystemValidationError(id, undefined, sanitized.message);
     }
@@ -480,23 +448,19 @@ const submit = async (
   }
 };
 
-/** `GET /livesystems/{path}`: the body, and the `ETag` header when served. */
+/** `GET /livesystems/{path}`. */
 const fetchLiveSystem = async (
   path: string,
   cfg: ApiConfig,
-): Promise<{body: LiveSystemBody; etag: string | undefined}> => {
+): Promise<LiveSystemBody> => {
   const res = await send(cfg, () =>
     superagent.get(apiUrl(cfg, `/livesystems/${path}`)).set(authHeaders(cfg)),
   );
-  const header = (res.header ?? {}) as Record<string, unknown>;
-  return {
-    body: isRecord(res.body) ? (res.body as LiveSystemBody) : {},
-    etag: typeof header.etag === 'string' ? header.etag : undefined,
-  };
+  return isRecord(res.body) ? (res.body as LiveSystemBody) : {};
 };
 
 const getStatus = async (path: string, cfg: ApiConfig): Promise<string> => {
-  return (await fetchLiveSystem(path, cfg)).body.status ?? '';
+  return (await fetchLiveSystem(path, cfg)).status ?? '';
 };
 
 /** `GET /livesystems/{path}/mutations/{mutationId}`. */
@@ -612,7 +576,7 @@ export async function deployLiveSystem(
     // have been created (or deleted) while it was being validated.
     exists = await liveSystemExists(ls, cfg);
   }
-  await submit(ls, cfg, exists, opts.ifMatch);
+  await submit(ls, cfg, exists);
   if (opts.mode === 'fire-and-forget') {
     return undefined;
   }
@@ -630,7 +594,7 @@ export async function deployLiveSystem(
  * returned shape is identical regardless of vendor.
  *
  * Two reads, as the control plane serves a Live System: `GET /livesystems/{id}` (status, fractal
- * id, entity tag, current mutation id), then `GET /livesystems/{id}/mutations/{mutationId}` (the
+ * id, current mutation id), then `GET /livesystems/{id}/mutations/{mutationId}` (the
  * components, with status, output fields and provider).
  *
  * @param target the model LiveSystem, or its live-system id string.
@@ -640,13 +604,13 @@ export async function liveSystemOutputs(
   cfg: ApiConfig,
 ): Promise<LiveSystemState> {
   const path = liveSystemPath(target);
-  const {body, etag} = await fetchLiveSystem(path, cfg);
+  const body = await fetchLiveSystem(path, cfg);
   const mutationId = body.currentMutationId;
   const mutation =
     typeof mutationId === 'string' && mutationId !== ''
       ? await fetchMutation(path, mutationId, cfg)
       : undefined;
-  return toLiveSystemState(body, etag, mutation);
+  return toLiveSystemState(body, mutation);
 }
 
 /**
