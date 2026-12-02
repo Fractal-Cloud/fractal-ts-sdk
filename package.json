@@ -70,7 +70,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "gts": "^7.0.0",
     "prettier": "^3.9.10",
-    "tsdown": "^0.23.1",
+    "tsdown": "^0.23.8",
     "typedoc": "^0.28.20",
     "typescript": "npm:@typescript/typescript6@^6.0.2",
     "typescript7": "npm:typescript@^7.0.2",

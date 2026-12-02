@@ -332,8 +332,8 @@ same API, and importing them never loads the runner.
 
 | Namespace | Operations |
 |---|---|
-| `cloud.blueprints` | `create(fractal)` |
-| `cloud.liveSystems` | `deploy(ls, opts?)`, `outputs(ls)`, `destroy(ls)` |
+| `cloud.blueprints` | `create(fractal)`, `get(fractal \| fractalId)`, `delete(fractal \| fractalId)` |
+| `cloud.liveSystems` | `deploy(ls, opts?)`, `validate(ls)`, `outputs(ls \| liveSystemId)`, `componentParameters(ls \| liveSystemId, componentId)`, `destroy(ls)` |
 | `cloud.environments` | `deploy(management, opts?)`, `list({type, ownerId})`, `get(id)` |
 | `cloud.boundedContexts` | `create(definition)`, `get(owner, shortName)`, `list(owner)`, `delete(owner, shortName)` |
 
@@ -364,6 +364,32 @@ mgmt.withResourceGroup(payments.qualifiedId); // 'Organizational/<org>/payments'
   cloud resources' tags. The control plane refuses any other.
 - `get` resolves to `null` when the owner has no Bounded Context by that name; `list`
   returns the ones the caller may see.
+
+### Reading a Live System, and updating it only if it did not change
+
+`outputs` returns the Live System's status, its `fractalId`, its `etag` and, per
+component, the status, output fields and `provider`. `componentParameters` returns
+one component's parameters as stored (`null` when absent). Two writers of the same
+Live System can make each update conditional on what they read:
+
+```ts
+import {LiveSystemConflictError} from '@fractal_cloud/sdk';
+
+const stored = await cloud.liveSystems.outputs(liveSystemId);
+try {
+  await cloud.liveSystems.deploy(changed, {mode: 'wait', ifMatch: stored.etag});
+} catch (err) {
+  if (err instanceof LiveSystemConflictError) {
+    // Changed since it was read; nothing was written. Read again and retry.
+  }
+  throw err;
+}
+```
+
+With `ifMatch`, a deploy updates only the Live System that was read: when it changed
+since (HTTP 412) or does not exist, it throws `LiveSystemConflictError` and writes
+nothing. `etag` is undefined when the control plane serves none, and a deploy without
+`ifMatch` is unconditional, as before.
 
 ### Retries through a brief control-plane outage
 
