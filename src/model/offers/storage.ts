@@ -213,7 +213,8 @@ export const MinIO = defineOffer<
   deliveryModel: 'CaaS',
   neutral: {
     ...noManagedServiceSettings,
-    // The tenant's servers are its replicas; nothing places them over zones.
+    // The layout's replicas become the tenant's server count (its data is
+    // erasure-coded over them); nothing places them over zones.
     haLayout: haLayoutToReplicas(Storage_CaaS_MinioTenant, 'servers', false),
     encryption: unsupported('the agent configures no encryption'),
     publicAccess: unsupportedUnless(
@@ -608,7 +609,9 @@ export const StorageOpenSearch = defineOffer<
   deliveryModel: 'CaaS',
   neutral: {
     ...noManagedServiceSettings,
-    // `replicas` is the number of OpenSearch nodes; nothing places them over zones.
+    // `replicas` is the number of OpenSearch nodes; nothing places them over
+    // zones. Only an odd count of 3 or more keeps a cluster-manager quorum
+    // after losing a node: 2 nodes are not highly available.
     haLayout: haLayoutToReplicas(Storage_CaaS_OpenSearch, 'replicas', false),
   },
   incomingLinks: (settings, {from, target}) =>

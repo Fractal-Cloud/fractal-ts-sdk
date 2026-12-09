@@ -40,6 +40,9 @@ import * as observabilityOffers from './offers/observability';
 import * as securityOffers from './offers/security';
 import * as storageOffers from './offers/storage';
 import * as unmanagedOffers from './offers/unmanaged';
+import * as fractalCloudStorageOffers from './offers/fractal_cloud_storage';
+import * as fractalCloudBigDataOffers from './offers/fractal_cloud_big_data';
+import * as fractalCloudMessagingOffers from './offers/fractal_cloud_messaging';
 import * as aiContracts from './offers/generated/ai';
 import * as apiManagementContracts from './offers/generated/api_management';
 import * as bigDataContracts from './offers/generated/big_data';
@@ -79,6 +82,9 @@ const OFFERS: ReadonlyArray<[string, OfferConstructor]> = [
   securityOffers,
   storageOffers,
   unmanagedOffers,
+  fractalCloudStorageOffers,
+  fractalCloudBigDataOffers,
+  fractalCloudMessagingOffers,
 ]
   .flatMap(m => Object.entries(m))
   .filter((e): e is [string, OfferConstructor] => isOfferConstructor(e[1]))
@@ -252,7 +258,15 @@ const NOT_PARAMETERS = new Set([
 ]);
 
 /** Config an offer cannot be instantiated without; every other offer gets `{}`. */
-const SAMPLE_CONFIG: Readonly<Record<string, unknown>> = {};
+const SAMPLE_CONFIG: Readonly<Record<string, unknown>> = {
+  FractalUnityCatalogTable: {
+    catalog: 'pilot',
+    schema: 'sales',
+    table: 'orders',
+    columns: [{name: 'id', type: 'BIGINT'}],
+    location: 's3://lake/orders',
+  },
+};
 
 type ProbedNode = {
   state: {
@@ -336,10 +350,13 @@ const NEUTRAL = new Map<string, ProbedNode['state']>(
  * - a VM's `size` (fractal-cloud-agents v8.25.10) takes only the neutral sizes,
  *   while `withSize` also takes the vendor's own machine type, which the SDK
  *   sends under the vendor key (`instanceType`, `vmSize`, `machineType`,
- *   `shape`), as it sends a neutral size mapped by offers/vm_sizes.ts.
+ *   `shape`), as it sends a neutral size mapped by offers/vm_sizes.ts;
+ * - FractalObjectStorage `storageClass` is the Kubernetes StorageClass of the
+ *   tenant's volumes, not an object-storage tier.
  */
 const HOMONYM_RULES: Readonly<Record<string, readonly string[]>> = {
   AzureBlob: ['encryption'],
+  FractalObjectStorage: ['storageClass'],
   AzureServiceBus: ['encryption'],
   Ec2Instance: ['size'],
   AzureVm: ['size'],
