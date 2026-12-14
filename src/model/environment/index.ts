@@ -7,6 +7,8 @@
  * `management.ref()` / `management.operational(name).ref()`.
  */
 export * from './types';
+export type * from './federated_token_provider';
+export type * from './provider_credentials_input';
 export * from './environment_secrets_backend';
 export * from './cloud_agents';
 export * from './environment';

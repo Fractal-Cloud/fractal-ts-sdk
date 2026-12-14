@@ -1,6 +1,7 @@
 import type {CiReporter} from '../ci/ci_reporter';
 import type {CloudAgentTarget} from './cloud_agent_target';
-import type {ProviderCredentials, ProviderCredentialsResolver} from './types';
+import type {ProviderCredentialsInput} from './provider_credentials_input';
+import type {ProviderCredentialsResolver} from './types';
 
 /** Options of `cloud.environments.updateAgents(...)`. */
 export type UpdateEnvironmentAgentsOptions = {
@@ -30,8 +31,12 @@ export type UpdateEnvironmentAgentsOptions = {
    * one re-runs the steps with the credentials it holds from an earlier
    * `initialize`; an environment initialized with short-lived credentials no
    * longer has those, and its update fails at the first step that needs them.
+   *
+   * As for `deploy`, a federated token in the object may be a function that
+   * returns it; it is called right before each update request that carries it,
+   * after the status read `wait` takes.
    */
-  providerCredentials?: ProviderCredentials | ProviderCredentialsResolver;
+  providerCredentials?: ProviderCredentialsInput | ProviderCredentialsResolver;
   /**
    * `wait` polls each update to completion before starting the next;
    * `fire-and-forget` starts them and returns. Default `fire-and-forget`.
