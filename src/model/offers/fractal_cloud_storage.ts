@@ -5,12 +5,21 @@
  *
  * Each runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own Live
  * System, which the component depends on (see `refuseWithoutOwnCluster`), and
- * with the agent's fixed managed profile: high availability over zones with a
- * disruption budget, nightly backups once the Live System has a backup
- * location, a weekly maintenance window and the engine's default version
- * line. The agent publishes no parameter for any of it, so the
- * managed-service settings are refused with the reason, except object
- * storage's replica count.
+ * with the part of the agent's managed profile its engine implements
+ * (aria-agent-fractalcloud v0.1.0, README "Managed profile"):
+ *
+ * - Valkey and FerretDB: highly available over zones, backed up to the Live
+ *   System's backup location once it has one, upgraded in a maintenance
+ *   window;
+ * - OpenSearch: highly available over zones (three nodes), but **not backed
+ *   up** and not upgraded in a maintenance window;
+ * - MinIO object storage: **not backed up**, not upgraded in a maintenance
+ *   window, its servers not spread over zones.
+ *
+ * Each runs its engine's default version line. The agent publishes no
+ * parameter for any of it, so the managed-service settings are refused with
+ * what the agent does instead (see `managedProfile`), except object storage's
+ * server count.
  *
  * Links are granted only when the agent runs with access control on
  * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
@@ -29,7 +38,7 @@ import {
 import {unsupported, unsupportedUnless} from './neutral_rules';
 import {haLayoutToReplicas} from './managed_service_rules';
 import {
-  fixedManagedProfile,
+  managedProfile,
   refuseUnlessOneParent,
   refuseWithoutOwnCluster,
 } from './fractal_cloud_rules';
@@ -58,7 +67,7 @@ export const FractalValkey = defineOffer<
   contract: Storage_PaaS_FractalValkey,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: fixedManagedProfile,
+  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
   incomingLinks: (settings, {from, target}) =>
     valkeyLink(settings, from, target),
   validate: refuseWithoutOwnCluster,
@@ -80,7 +89,7 @@ export const FractalFerretDb = defineOffer<
   contract: Storage_PaaS_FractalFerretDb,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: fixedManagedProfile,
+  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
   incomingLinks: (settings, {from, target}) =>
     ferretDbLink(settings, from, target),
   validate: refuseWithoutOwnCluster,
@@ -89,15 +98,15 @@ export const FractalFerretDb = defineOffer<
 // ── Storage.Search ───────────────────────────────────────────────────────────
 /**
  * Refuse two consumers whose index patterns overlap: the agent grants neither.
- * A consumer of another Live System is left out, as the agent leaves it out of
- * the grants.
+ * Every consumer here is of this Live System: a reference to a component of
+ * another one may not link (`referenceTo` refuses it).
  */
 const refuseOverlappingIndexPatterns = (
   self: LiveSystemComponent,
   all: readonly LiveSystemComponent[],
 ): void => {
   const grants = all.flatMap(consumer =>
-    (consumer.reference !== undefined ? [] : consumer.links)
+    consumer.links
       .filter(link => link.componentId === self.id)
       .map(link => ({
         id: consumer.id,
@@ -137,7 +146,7 @@ export const FractalOpenSearch = defineOffer<
   contract: Storage_PaaS_FractalOpenSearch,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: fixedManagedProfile,
+  neutral: managedProfile({ha: true, backups: false, maintenance: false}),
   incomingLinks: (settings, {from, target}) =>
     openSearchLink(settings, from, target),
   validate: (self, all) => {
@@ -179,7 +188,7 @@ export const FractalObjectStorage = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...fixedManagedProfile,
+    ...managedProfile({ha: false, backups: false, maintenance: false}),
     haLayout: haLayoutToReplicas(
       Storage_PaaS_FractalObjectStorage,
       'servers',

@@ -4,8 +4,10 @@
  * Artemis, with their topics and queues.
  *
  * Each broker runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own
- * Live System, which it depends on, with the agent's fixed managed profile;
- * each topic or queue depends on exactly one broker of its own Live System.
+ * Live System, which it depends on; each topic or queue depends on exactly one
+ * broker of its own Live System. Both brokers are highly available over zones,
+ * and **neither is backed up**; Artemis is upgraded in a maintenance window,
+ * Kafka is not (aria-agent-fractalcloud v0.1.0, README "Managed profile").
  *
  * Links are granted only when the agent runs with access control on
  * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
@@ -22,14 +24,14 @@ import {
 } from './generated/messaging';
 import {toContractKey, unsupported, unsupportedUnless} from './neutral_rules';
 import {
-  fixedManagedProfile,
+  managedProfile,
   refuseUnlessOneParent,
   refuseWithoutOwnCluster,
 } from './fractal_cloud_rules';
 import {artemisBrokerLink, artemisDestinationLink} from './fractal_cloud_links';
 
+/** The Broker settings both brokers share, whatever their managed profile. */
 const BROKER_RULES = {
-  ...fixedManagedProfile,
   encryption: unsupported('the agent publishes no encryption setting'),
   tier: unsupported('the agent has no tiers'),
 };
@@ -52,7 +54,10 @@ export const FractalKafka = defineOffer<
   contract: Messaging_PaaS_FractalKafka,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: BROKER_RULES,
+  neutral: {
+    ...managedProfile({ha: true, backups: false, maintenance: false}),
+    ...BROKER_RULES,
+  },
   validate: refuseWithoutOwnCluster,
 });
 
@@ -69,7 +74,10 @@ export const FractalArtemis = defineOffer<
   contract: Messaging_PaaS_FractalArtemis,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: BROKER_RULES,
+  neutral: {
+    ...managedProfile({ha: true, backups: false, maintenance: true}),
+    ...BROKER_RULES,
+  },
   incomingLinks: (settings, {from, target}) =>
     artemisBrokerLink(settings, from, target),
   validate: refuseWithoutOwnCluster,

@@ -17,24 +17,46 @@ import {unsupported} from './neutral_rules';
 export const FRACTAL_CLOUD_CLUSTER_TYPE = 'NetworkAndCompute.PaaS.Kubernetes';
 
 /**
- * The managed-service settings of a service whose agent runs a fixed managed
- * profile (high availability, nightly backups, a weekly maintenance window, its
- * engine's default version line) and publishes no parameter for any of it.
+ * The managed-service settings of a service, refused with what its agent
+ * actually does (aria-agent-fractalcloud v0.1.0, README "Managed profile"):
+ * the agent publishes no parameter for any of them, and does not give every
+ * service each part of the profile. A refusal never claims a backup, a
+ * maintenance window or a highly available layout the service does not get.
+ *
+ * - `ha`: the agent runs the service highly available across zones;
+ * - `backups`: it backs the service up to its Live System's backup location;
+ * - `maintenance`: it upgrades the service in a maintenance window.
+ *
+ * Every service runs its engine's default version line.
  */
-export const fixedManagedProfile: Readonly<Record<string, NeutralRule>> = {
+export const managedProfile = ({
+  ha,
+  backups,
+  maintenance,
+}: {
+  readonly ha: boolean;
+  readonly backups: boolean;
+  readonly maintenance: boolean;
+}): Readonly<Record<string, NeutralRule>> => ({
   haLayout: unsupported(
-    'the agent runs the service with a fixed high-availability layout and publishes no parameter for it',
+    ha
+      ? 'the agent runs the service with a fixed high-availability layout and publishes no parameter for it'
+      : 'the agent does not run the service highly available and publishes no parameter for it',
   ),
   backupPolicy: unsupported(
-    'the agent runs the service with a fixed backup schedule and publishes no parameter for it',
+    backups
+      ? "the agent backs the service up on a fixed schedule to its Live System's backup location and publishes no parameter for it"
+      : 'the agent does not back the service up: nothing of it is backed up, and no parameter turns backups on',
   ),
   maintenanceWindow: unsupported(
-    'the agent runs the service with a fixed maintenance window and publishes no parameter for it',
+    maintenance
+      ? 'the agent upgrades the service in a fixed maintenance window and publishes no parameter for it'
+      : 'the agent does not upgrade the service in a maintenance window and publishes no parameter for one',
   ),
   versionLine: unsupported(
     "the agent runs the engine's default version line and publishes no parameter for it",
   ),
-};
+});
 
 const refuse = (self: LiveSystemComponent, why: string): never => {
   throw new Error(`Live component '${self.id}': ${why}.`);

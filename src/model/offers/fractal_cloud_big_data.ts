@@ -31,7 +31,7 @@ import {
 import {toContractKey, unsupported} from './neutral_rules';
 import {haLayoutToReplicas} from './managed_service_rules';
 import {
-  fixedManagedProfile,
+  managedProfile,
   refuseUnlessOneParent,
   refuseWithoutOwnCluster,
 } from './fractal_cloud_rules';
@@ -43,7 +43,8 @@ import {unityCatalogLink, unityCatalogTableLink} from './fractal_cloud_links';
  * erasure-coded over their volumes. `withHaLayout` sets the server count; the
  * agent does not promise to place them over zones, so `spreadZones: true` is
  * refused. Its buckets are `FractalObjectStorageBucket` components depending
- * on it.
+ * on it. aria-agent-fractalcloud v0.1.0 does **not back it up** and does not
+ * upgrade it in a maintenance window.
  */
 export const FractalDatalake = defineOffer<
   'BigData.Datalake',
@@ -54,7 +55,7 @@ export const FractalDatalake = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...fixedManagedProfile,
+    ...managedProfile({ha: false, backups: false, maintenance: false}),
     haLayout: haLayoutToReplicas(
       BigData_PaaS_FractalDatalake,
       'servers',
@@ -91,7 +92,7 @@ export const FractalUnityCatalog = defineOffer<
   contract: BigData_PaaS_FractalUnityCatalog,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: fixedManagedProfile,
+  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
   incomingLinks: (settings, {from, target}) =>
     unityCatalogLink(settings, from, target),
   validate: (self, all, config) => {
@@ -145,7 +146,7 @@ export const FractalSparkPlatform = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...fixedManagedProfile,
+    ...managedProfile({ha: false, backups: false, maintenance: false}),
     workspaceName: unsupported('the platform has no workspace to name'),
   },
   validate: refuseWithoutOwnCluster,
@@ -169,9 +170,13 @@ export const FractalSparkCluster = defineOffer<
   deliveryModel: 'PaaS',
   neutral: {
     sparkVersion: unsupported("the Spark version is the image's"),
-    autoTerminationMinutes: unsupported(SIZED_BY_DRIVER_AND_EXECUTORS),
-    clusterName: unsupported(SIZED_BY_DRIVER_AND_EXECUTORS),
-    dataSecurityMode: unsupported(SIZED_BY_DRIVER_AND_EXECUTORS),
+    autoTerminationMinutes: unsupported(
+      'a Spark cluster spec does not idle; its executors live with each job',
+    ),
+    clusterName: unsupported('the cluster spec is named after the component'),
+    dataSecurityMode: unsupported(
+      'the Spark operator has no data security mode',
+    ),
     maxWorkers: unsupported(SIZED_BY_DRIVER_AND_EXECUTORS),
     minWorkers: unsupported(SIZED_BY_DRIVER_AND_EXECUTORS),
   },
@@ -184,9 +189,11 @@ export const FractalSparkCluster = defineOffer<
 });
 
 /**
- * A Spark job on a `FractalSparkCluster` it depends on: a Python wheel
- * (`artifactUri`) or a jar (`jarUri` and `mainClass`). Refused by
- * aria-agent-fractalcloud v0.1.0; see this file's header.
+ * A Spark job on a `FractalSparkCluster` it depends on: a jar (`jarUri` and
+ * `mainClass`). The contract also takes a Python wheel (`artifactUri`), but
+ * the agent's Spark job engine gets no registry credential to build its image,
+ * so a wheel-wrapped job is refused: use a jar. Refused by
+ * aria-agent-fractalcloud v0.1.0 in any form; see this file's header.
  */
 export const FractalSparkJob = defineOffer<
   'BigData.DataProcessingJob',
@@ -200,7 +207,7 @@ export const FractalSparkJob = defineOffer<
     cronSchedule: toContractKey(BigData_PaaS_FractalSparkJob, 'schedule'),
     maxRetries: unsupported('the agent sets no retry count'),
     jobName: unsupported('the job is named after the component'),
-    taskType: unsupported('the job runs artifactUri, or jarUri'),
+    taskType: unsupported('the job runs jarUri with mainClass'),
   },
   validate: (self, all) => {
     refuseUnlessOneParent('Spark job', 'Spark cluster', [

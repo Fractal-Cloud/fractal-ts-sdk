@@ -374,12 +374,16 @@ describe('the parent of a FractalCloud sub-entity', () => {
         platform: Kaas(KAAS_CONFIG),
         spark: FractalSparkPlatform({}),
         executors: FractalSparkCluster({}),
-        nightly: FractalSparkJob({artifactUri: 'oci://registry/etl:1'}),
+        nightly: FractalSparkJob({
+          jarUri: 's3://jobs/etl.jar',
+          mainClass: 'com.acme.Etl',
+        }),
       },
     });
     expect(component(ls.components, 'nightly').parameters).toEqual({
       schedule: '0 3 * * *',
-      artifactUri: 'oci://registry/etl:1',
+      jarUri: 's3://jobs/etl.jar',
+      mainClass: 'com.acme.Etl',
     });
   });
 
@@ -418,6 +422,94 @@ const settingsOf = (
   ls: {components: readonly LiveSystemComponent[]},
   from = 'app',
 ) => component(ls.components, from).links[0].settings;
+
+/** The refusal of a link to a FractalCloud service of another Live System. */
+const OTHER_LIVE_SYSTEM =
+  'it is a component of another Live System, and its agent grants nothing to, ' +
+  'and admits no client from, a consumer outside that Live System: run the consumer there';
+
+/** A reference to `componentId` 'service' of another Live System, as `offer`. */
+const otherLiveSystems = (offer: Offer | ((config: never) => Offer)) =>
+  referenceTo(
+    offer as never,
+    {
+      liveSystemId: 'Personal/owner-1/platform-team/shared',
+      componentId: 'service',
+    } as never,
+  ) as Offer;
+
+describe('a link to a FractalCloud service of another Live System', () => {
+  it.each([
+    [
+      'FractalValkey',
+      KeyValueDbms({id: 'service'}),
+      FractalValkey,
+      {accessMode: 'read'},
+    ],
+    [
+      'FractalFerretDb',
+      DocumentDbms({id: 'service'}),
+      FractalFerretDb,
+      {accessMode: 'readWrite'},
+    ],
+    [
+      'FractalOpenSearch',
+      Search({id: 'service'}),
+      FractalOpenSearch,
+      {accessMode: 'read'},
+    ],
+    [
+      'FractalUnityCatalog',
+      DataCatalog({id: 'service'}),
+      FractalUnityCatalog,
+      {accessMode: 'read', resource: 'pilot'},
+    ],
+    [
+      'FractalArtemisQueue',
+      MessagingEntity({id: 'service'}),
+      FractalArtemisQueue,
+      {access: 'publish'},
+    ],
+    [
+      'FractalArtemisTopic',
+      MessagingEntity({id: 'service'}),
+      FractalArtemisTopic,
+      {access: 'subscribe'},
+    ],
+  ] as const)('is refused for %s', (_name, node, offer, settings) => {
+    expect(() =>
+      linked(node as AnyNode, otherLiveSystems(offer as never), settings),
+    ).toThrow(
+      `Live component 'service': the link from 'app' is refused: ${OTHER_LIVE_SYSTEM}`,
+    );
+  });
+
+  it('is refused for FractalUnityCatalogTable', () => {
+    const cluster = platform();
+    const catalog = DataCatalog({id: 'catalog'}).dependsOn(cluster);
+    expect(() =>
+      build({
+        nodes: {
+          platform: cluster,
+          catalog,
+          service: DataCatalogTable({id: 'service', catalog}),
+          app: Workload({id: 'app'})
+            .withImage('registry/app:1.0.0')
+            .dependsOn(cluster),
+        },
+        select: {
+          platform: Kaas(KAAS_CONFIG),
+          catalog: FractalUnityCatalog({}),
+          service: otherLiveSystems(FractalUnityCatalogTable as never),
+          app: K8sWorkload({}),
+        },
+        links: [['app', 'service', {accessMode: 'read'}]],
+      }),
+    ).toThrow(
+      `Live component 'service': the link from 'app' is refused: ${OTHER_LIVE_SYSTEM}`,
+    );
+  });
+});
 
 describe('the links the FractalCloud agent reads', () => {
   it('passes a Valkey link through', () => {
@@ -549,6 +641,82 @@ describe('the links the FractalCloud agent reads', () => {
     expect(settingsOf(ls, 'audit')).toEqual({accessMode: 'read'});
   });
 
+  /** An OpenSearch `service` with consumers `app` and `audit`, linked with `appLink` and `auditLink`. */
+  const twoConsumers = (
+    appLink: Record<string, unknown>,
+    auditLink: Record<string, unknown>,
+    appOffer: Offer = K8sWorkload({}),
+  ) => {
+    const cluster = platform();
+    return build({
+      nodes: {
+        platform: cluster,
+        service: Search({id: 'service'}).dependsOn(cluster),
+        app: Workload({id: 'app'})
+          .withImage('registry/app:1.0.0')
+          .dependsOn(cluster),
+        audit: Workload({id: 'audit'})
+          .withImage('registry/audit:1.0.0')
+          .dependsOn(cluster),
+      },
+      select: {
+        platform: Kaas(KAAS_CONFIG),
+        service: FractalOpenSearch({}),
+        app: appOffer,
+        audit: K8sWorkload({}),
+      },
+      links: [
+        ['app', 'service', appLink],
+        ['audit', 'service', auditLink],
+      ],
+    });
+  };
+
+  it('judges the overlap of a translated index prefix', () => {
+    expect(() =>
+      twoConsumers(
+        {access: 'read', indexPrefix: 'app-'},
+        {accessMode: 'read', indexPattern: 'app-audit-*'},
+      ),
+    ).toThrow(
+      "the index patterns of 'app' ('app-*') and 'audit' ('app-audit-*') overlap",
+    );
+  });
+
+  it('never sees a consumer of another Live System: its link is refused first', () => {
+    expect(() =>
+      twoConsumers(
+        {accessMode: 'read', indexPattern: 'app-*'},
+        {accessMode: 'read', indexPattern: 'app-audit-*'},
+        referenceTo(K8sWorkload, {
+          liveSystemId: 'Personal/owner-1/other-team/apps',
+          componentId: 'app',
+        } as never),
+      ),
+    ).toThrow(
+      "'app' is a reference to a component of another Live System, but it links to [service]",
+    );
+  });
+
+  it('refuses a search link whose access and accessMode disagree', () => {
+    expect(() =>
+      linked(Search({id: 'service'}), FractalOpenSearch({}), {
+        access: 'read',
+        accessMode: 'readWrite',
+      }),
+    ).toThrow(
+      "the link from 'app' is refused: access 'read' and accessMode 'readWrite' disagree: set one",
+    );
+    expect(
+      settingsOf(
+        linked(Search({id: 'service'}), FractalOpenSearch({}), {
+          access: 'read-write',
+          accessMode: 'readWrite',
+        }),
+      ),
+    ).toEqual({accessMode: 'readWrite'});
+  });
+
   it('refuses a Unity Catalog link without a resource', () => {
     expect(() =>
       linked(DataCatalog({id: 'service'}), FractalUnityCatalog({}), {
@@ -628,7 +796,10 @@ describe('the links the FractalCloud agent reads', () => {
         orders: FractalObjectStorageBucket({}),
         spark: FractalSparkPlatform({}),
         executors: FractalSparkCluster({}),
-        nightly: FractalSparkJob({artifactUri: 'oci://registry/etl:1'}),
+        nightly: FractalSparkJob({
+          jarUri: 's3://jobs/etl.jar',
+          mainClass: 'com.acme.Etl',
+        }),
         app: K8sWorkload({}),
       },
     };
@@ -656,6 +827,43 @@ describe('the links the FractalCloud agent reads', () => {
     );
     expect(() => make({access: 'read', accessMode: 'read'})).toThrow(
       'it sets both access and accessMode',
+    );
+  });
+
+  it("refuses a Spark job's link to a bucket of another Live System", () => {
+    const nodes = bucketNodes();
+    expect(() =>
+      build({
+        ...nodes,
+        select: {
+          ...nodes.select,
+          orders: referenceTo(FractalObjectStorageBucket, {
+            liveSystemId: 'Personal/owner-1/data-team/lake',
+            componentId: 'orders',
+          } as never),
+        },
+        links: [['nightly', 'orders', {access: 'read'}]],
+      }),
+    ).toThrow(
+      `Live component 'orders': the link from 'nightly' is refused: ${OTHER_LIVE_SYSTEM}`,
+    );
+  });
+
+  it('refuses a bucket on no tenant or datalake', () => {
+    const cluster = platform();
+    expect(() =>
+      build({
+        nodes: {
+          platform: cluster,
+          orders: ObjectStorage({id: 'orders'}).dependsOn(cluster),
+        },
+        select: {
+          platform: Kaas(KAAS_CONFIG),
+          orders: FractalObjectStorageBucket({}),
+        },
+      }),
+    ).toThrow(
+      "Live component 'orders': a bucket depends on exactly one MinIO tenant or datalake (Storage.PaaS.FractalObjectStorage or BigData.PaaS.FractalDatalake), and it depends on 0",
     );
   });
 
@@ -723,7 +931,7 @@ describe('the managed-service settings on FractalCloud offers', () => {
     [
       'withBackupPolicy',
       {schedule: '0 1 * * *', retentionDays: 14},
-      'a fixed backup schedule',
+      "backs the service up on a fixed schedule to its Live System's backup location",
     ],
     [
       'withMaintenanceWindow',
@@ -744,6 +952,81 @@ describe('the managed-service settings on FractalCloud offers', () => {
           service: node[setter](value).dependsOn(cluster),
         },
         select: {platform: Kaas(KAAS_CONFIG), service: FractalValkey({})},
+      }),
+    ).toThrow(why);
+  });
+
+  it.each([
+    [
+      'withBackupPolicy',
+      {schedule: '0 1 * * *', retentionDays: 14},
+      'the agent does not back the service up: nothing of it is backed up',
+    ],
+    [
+      'withMaintenanceWindow',
+      {start: '0 2 * * 0', durationHours: 2},
+      'the agent does not upgrade the service in a maintenance window',
+    ],
+    ['withHaLayout', {replicas: 3}, 'a fixed high-availability layout'],
+  ] as const)(
+    'FractalOpenSearch refuses %s without promising it',
+    (setter, value, why) => {
+      const cluster = platform();
+      const node = Search({id: 'service'}) as unknown as Record<
+        string,
+        (v: unknown) => {dependsOn: (n: AnyNode) => AnyNode}
+      >;
+      expect(() =>
+        build({
+          nodes: {
+            platform: cluster,
+            service: node[setter](value).dependsOn(cluster),
+          },
+          select: {
+            platform: Kaas(KAAS_CONFIG),
+            service: FractalOpenSearch({}),
+          },
+        }),
+      ).toThrow(why);
+    },
+  );
+
+  it.each([
+    ['withClusterName', 'etl', 'the cluster spec is named after the component'],
+    [
+      'withDataSecurityMode',
+      'SINGLE_USER',
+      'the Spark operator has no data security mode',
+    ],
+    [
+      'withAutoTerminationMinutes',
+      30,
+      'a Spark cluster spec does not idle; its executors live with each job',
+    ],
+    [
+      'withMinWorkers',
+      2,
+      'a Spark cluster is sized by its driver and executors',
+    ],
+  ] as const)('FractalSparkCluster refuses %s', (setter, value, why) => {
+    const cluster = platform();
+    const spark = DistributedDataProcessing({id: 'spark'}).dependsOn(cluster);
+    const node = ComputeCluster({id: 'executors'}) as unknown as Record<
+      string,
+      (v: unknown) => {dependsOn: (n: AnyNode) => AnyNode}
+    >;
+    expect(() =>
+      build({
+        nodes: {
+          platform: cluster,
+          spark,
+          executors: node[setter](value).dependsOn(spark),
+        },
+        select: {
+          platform: Kaas(KAAS_CONFIG),
+          spark: FractalSparkPlatform({}),
+          executors: FractalSparkCluster({}),
+        },
       }),
     ).toThrow(why);
   });
