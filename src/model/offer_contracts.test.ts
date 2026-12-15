@@ -252,7 +252,11 @@ const NOT_PARAMETERS = new Set([
 ]);
 
 /** Config an offer cannot be instantiated without; every other offer gets `{}`. */
-const SAMPLE_CONFIG: Readonly<Record<string, unknown>> = {};
+const SAMPLE_CONFIG: Readonly<Record<string, unknown>> = {
+  // The agent refuses to create a cluster without an explicit System pool; the
+  // mode is AKS-only, so the offer adds it to the neutral pool.
+  Aks: {nodePoolSettings: {general: {agentPoolMode: 'System'}}},
+};
 
 type ProbedNode = {
   state: {
