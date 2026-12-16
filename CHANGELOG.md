@@ -39,6 +39,39 @@ of truth for what is on npm.
   `az aks nodepool list -g <resource-group> --cluster-name <cluster> -o table`. The SDK's error
   messages for refused pools lead with this.
 
+### Added — federated token providers: a fresh OIDC token per initialize
+
+- `azure.federatedToken`, `gcp.federatedToken` and `aws.webIdentityToken` in a
+  `providerCredentials` object accept a function (`FederatedTokenProvider`, sync or
+  async, returning the token) in place of the token string. The SDK calls it right
+  before each agent `initialize` and each agent update (under `agentUpdate: 'wait'`,
+  after the status read that precedes the update), so each request carries a fresh
+  token. A deploy that minted one CI OIDC token at start (about five minutes of life
+  on GitHub Actions) and initialized management, then an operational environment
+  some twenty minutes later under `agentInit: 'wait'`, sent an expired assertion to
+  the second one, and Azure refused it with `AADSTS700024`. `credentialsFromCi`
+  already mints a fresh token per request; this is for credentials written by hand.
+- A token string works as before. A provider that throws, or returns anything but a
+  non-empty string, fails with an error naming the provider and environment. The
+  provider's own message is kept, redacted only of the credentials this deploy or
+  update already knows (not of anything new the provider puts in it), and no
+  `cause` is attached. A provider mixed with a static secret is refused before it is
+  called. The minted token is redacted from every later error like any other
+  credential.
+- In a `providerCredentials` object, a token that is neither a string nor a
+  function is refused before anything is written, with a message naming the key;
+  one a resolver returns is refused before that agent's request. The likely case
+  is a provider's Promise passed in its place (`federatedToken: mint()` instead of
+  `() => mint()`), which TypeScript refuses but a one-file project run by the CLI
+  is not typechecked for; it used to be read as no token at all, and the
+  initialize went out without the federated credentials.
+- The object form is typed `ProviderCredentialsInput`. `ProviderCredentials`,
+  `AwsCredentials`, `AzureCredentials` and `GcpCredentials` keep string tokens, so
+  code that reads them (a resolver wrapper, `credentialsFromCi`'s result) compiles
+  as before. A resolver still returns token strings: it is asked right before each
+  request already. Code that reads the `providerCredentials` option back now gets
+  a `ProviderCredentialsInput`, not a `ProviderCredentials`.
+
 ## 3.1.0
 
 ### Added — one-file projects: `npx @fractal_cloud/sdk deploy infra.ts`

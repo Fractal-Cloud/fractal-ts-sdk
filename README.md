@@ -717,6 +717,31 @@ Things to know:
   older control plane may ignore them and use AWS credentials it already holds. A set
   missing a key, or with an empty `sessionToken`, is refused before anything is
   sent.
+- **Federated tokens can be minted per request.** In a `providerCredentials`
+  object, wherever a credential takes a federated (OIDC) token —
+  `azure.federatedToken`, `gcp.federatedToken`, `aws.webIdentityToken` — you can
+  pass a function, sync or async, that returns the token instead of the token
+  string. The SDK calls it right before each `initialize` (and each agent update),
+  so every request carries a fresh token. Use it when one run initializes several
+  environments: a CI OIDC token lives minutes (GitHub Actions: about five), and
+  with `agentInit: 'wait'` the operational initialization starts long after the
+  management one, when a token minted at start has expired (Azure refuses it with
+  `AADSTS700024`). In CI, [`credentialsFromCi`](#deploy-from-ci) already does this
+  for you; this is for credentials you write by hand. Pass the function itself, not
+  its result: a Promise in its place is refused before anything is written. A token
+  string still works as before. A function that throws, or returns no token, fails
+  the deploy with an error naming the provider and environment.
+
+  ```typescript
+  providerCredentials: {
+    azure: {
+      clientId: process.env.AZURE_CLIENT_ID!,
+      // ci = detectCi(); mints a fresh GitHub Actions / Azure DevOps OIDC token
+      federatedToken: () => ci.identity.idToken('api://AzureADTokenExchange'),
+    },
+  },
+  ```
+
 - **Order.** Management is initialized first, then each operational environment.
   With `agentInit: 'wait'` each initialization is awaited before the next starts.
   With the default `fire-and-forget`, an operational agent whose management agent

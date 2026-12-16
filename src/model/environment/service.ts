@@ -55,6 +55,8 @@ import type {EnvironmentDeployResult} from './environment_deploy_result';
 import type {SkippedAgent} from './skipped_agent';
 import type {CiReporter} from '../ci/ci_reporter';
 import type {CloudAgent} from './cloud_agents';
+import type {FederatedTokenProvider} from './federated_token_provider';
+import type {ProviderCredentialsInput} from './provider_credentials_input';
 import {
   resolveEnvironment,
   type ManagementEnvironmentNode,
@@ -81,13 +83,19 @@ export type DeployEnvironmentOptions = {
    *
    * AWS: a session, long-lived keys, or web identity; see {@link AwsCredentials}.
    *
+   * In the OBJECT form, a federated token (`aws.webIdentityToken`,
+   * `azure.federatedToken`, `gcp.federatedToken`) may be a
+   * {@link FederatedTokenProvider}: a function the SDK calls right before each
+   * `initialize` that carries the token, so each one gets a fresh token. Pass the
+   * function itself (`() => mint()`), not its result.
+   *
    * A resolver that throws {@link ProviderCredentialsNotConfigured} declares that
    * this run holds no credentials for that cloud: the agent is skipped with a
    * notice and the deploy goes on with the others, so one CI job per cloud can
    * each deploy the whole tree (see `credentialsFromCi`). Any other error, or a
    * resolver returning nothing, fails the deploy.
    */
-  providerCredentials?: ProviderCredentials | ProviderCredentialsResolver;
+  providerCredentials?: ProviderCredentialsInput | ProviderCredentialsResolver;
   /**
    * `wait` polls each cloud-agent initialization to completion; `fire-and-forget`
    * starts them and returns. Default `fire-and-forget`.
@@ -407,6 +415,157 @@ const hasKey = (o: object, key: string): boolean => {
   return typeof v === 'string' && v.length > 0;
 };
 
+/** The key each provider's federated token sits under, for the providers that
+ *  take one. */
+const FEDERATED_TOKEN_KEYS: Partial<
+  Record<CloudAgent['provider'], 'webIdentityToken' | 'federatedToken'>
+> = {
+  AWS: 'webIdentityToken',
+  AZURE: 'federatedToken',
+  GCP: 'federatedToken',
+};
+
+/** The static secret a federated token must not be mixed with, per provider. */
+const STATIC_SECRET_KEYS: Partial<Record<CloudAgent['provider'], string>> = {
+  AWS: 'accessKeyId',
+  AZURE: 'spClientSecret',
+  GCP: 'serviceAccountCredentials',
+};
+
+/** True when `o` carries a federated token at `key`: a non-empty string, or a
+ *  {@link FederatedTokenProvider} that mints one when it is needed. */
+const hasToken = (o: object, key: string): boolean =>
+  hasKey(o, key) || typeof (o as Record<string, unknown>)[key] === 'function';
+
+/**
+ * Refuse a federated token that is neither a string nor a function, for each
+ * of `providers`. Checks the shape only and never calls a token provider. The
+ * likely mistake is passing a provider's RESULT, a Promise, in place of the
+ * provider itself: nothing would read it as a token, and the request would go
+ * out without the credentials the caller meant to send. TypeScript refuses it,
+ * but code that is not typechecked (a one-file project run by the CLI) is not.
+ */
+export const refuseMalformedTokens = (
+  providers: readonly CloudAgent['provider'][],
+  pc: ProviderCredentialsInput | undefined,
+): void => {
+  for (const provider of providers) {
+    const tokenKey = FEDERATED_TOKEN_KEYS[provider];
+    const key = provider.toLowerCase() as keyof ProviderCredentialsInput;
+    const entry = pc?.[key] as Record<string, unknown> | undefined | null;
+    if (tokenKey === undefined || entry === undefined || entry === null) {
+      continue;
+    }
+    const value = entry[tokenKey];
+    if (
+      value === undefined ||
+      value === null ||
+      typeof value === 'string' ||
+      typeof value === 'function'
+    ) {
+      continue;
+    }
+    const label = `providerCredentials.${key}.${tokenKey}`;
+    if (typeof (value as {then?: unknown}).then === 'function') {
+      throw new Error(
+        `${label} is a Promise, not a token or a function that returns one. Pass the ` +
+          'function itself so a fresh token is minted right before each request: ' +
+          `${tokenKey}: () => mintToken(), not ${tokenKey}: mintToken().`,
+      );
+    }
+    throw new Error(
+      `${label} must be a token string or a function that returns one; got ${
+        Array.isArray(value) ? 'an array' : `a ${typeof value}`
+      }.`,
+    );
+  }
+};
+
+/**
+ * Refuse credentials for `agent` that carry both a static secret and a
+ * federated token (a string or a token provider), and a malformed token (see
+ * {@link refuseMalformedTokens}). Checks the shape only: it never calls a token
+ * provider, so credentials can be validated before anything is sent.
+ */
+export const checkCredentialShape = (
+  agent: CloudAgent,
+  pc: ProviderCredentialsInput | undefined,
+  operation: AgentOperation = 'initialization',
+): void => {
+  refuseMalformedTokens([agent.provider], pc);
+  const secretKey = STATIC_SECRET_KEYS[agent.provider];
+  const tokenKey = FEDERATED_TOKEN_KEYS[agent.provider];
+  const c =
+    pc?.[agent.provider.toLowerCase() as keyof ProviderCredentialsInput];
+  if (
+    c &&
+    secretKey !== undefined &&
+    tokenKey !== undefined &&
+    hasKey(c, secretKey) &&
+    hasToken(c, tokenKey)
+  ) {
+    throw mixedCreds(agent.provider, operation);
+  }
+};
+
+/**
+ * Credentials for `agent` with its federated token provider, if it has one,
+ * called and replaced by the token it returns. Call it right before the request
+ * that carries the token, so each request gets a fresh one: a CI OIDC token
+ * lives minutes, and a deploy waiting on the management initialization reaches
+ * the operational one much later. The shape is checked first
+ * ({@link checkCredentialShape}), so a mixed or malformed set is refused before
+ * any token is minted. The token is appended to `secrets` before it is returned;
+ * the caller's object is never changed. A provider that throws, or returns
+ * anything but a non-empty string, fails with an error naming the provider and
+ * environment. The provider's own message is kept, with the credentials this
+ * operation already knows redacted from it, and no `cause` is attached.
+ */
+export const resolveFederatedToken = async (
+  credentials: ProviderCredentialsInput | undefined,
+  agent: CloudAgent,
+  envId: string,
+  secrets: LabeledSecret[],
+  operation: AgentOperation = 'initialization',
+): Promise<ProviderCredentials | undefined> => {
+  checkCredentialShape(agent, credentials, operation);
+  const tokenKey = FEDERATED_TOKEN_KEYS[agent.provider];
+  const key = agent.provider.toLowerCase() as keyof ProviderCredentialsInput;
+  const entry = credentials?.[key] as Record<string, unknown> | undefined;
+  if (
+    tokenKey === undefined ||
+    entry === undefined ||
+    entry === null ||
+    typeof entry[tokenKey] !== 'function'
+  ) {
+    // No provider to call: every token in it is a string (or absent).
+    return credentials as ProviderCredentials | undefined;
+  }
+  const label = `providerCredentials.${key}.${tokenKey}`;
+  const provider = entry[tokenKey] as FederatedTokenProvider;
+  let token: unknown;
+  try {
+    token = await provider();
+  } catch (err) {
+    throw new Error(
+      `The ${label} token provider failed for the ${agent.provider} agent of environment ` +
+        `'${envId}': ${redactSecrets(err instanceof Error ? err.message : String(err), secrets)}`,
+    );
+  }
+  if (typeof token !== 'string' || token.length === 0) {
+    throw new Error(
+      `The ${label} token provider returned no token for the ${agent.provider} agent of ` +
+        `environment '${envId}': it must return a non-empty string.`,
+    );
+  }
+  // Register before the request that carries it is built.
+  secrets.push({label: `${label}[${envId}]`, value: token});
+  return {
+    ...credentials,
+    [key]: {...entry, [tokenKey]: token},
+  } as ProviderCredentials;
+};
+
 /**
  * Refuse an AWS static credential set the control plane cannot use as given:
  * `accessKeyId` and `secretAccessKey` are both required, and `sessionToken` is
@@ -417,12 +576,12 @@ const hasKey = (o: object, key: string): boolean => {
  * a separate variant and are not checked here. Returns the problem, or `null`.
  */
 export const partialAwsCredentials = (
-  pc: ProviderCredentials | undefined,
+  pc: ProviderCredentialsInput | undefined,
 ): string | null => {
   const c = pc?.aws as Record<string, unknown> | undefined;
   // Exempt only the complete web-identity variant: a lone `roleArn` (or one
   // mixed with partial keys) would otherwise slip partial keys through.
-  if (!c || (hasKey(c, 'webIdentityToken') && hasKey(c, 'roleArn'))) {
+  if (!c || (hasToken(c, 'webIdentityToken') && hasKey(c, 'roleArn'))) {
     return null;
   }
   const missing = ['accessKeyId', 'secretAccessKey'].filter(k => !hasKey(c, k));
@@ -457,7 +616,8 @@ export const awsCredentialsNeedingV332 = (
 };
 
 /** Build the provider credential headers for an agent's initialize (or
- *  update) call. */
+ *  update) call. Token providers must already be resolved
+ *  ({@link resolveFederatedToken}). */
 export const initHeaders = (
   agent: CloudAgent,
   pc: ProviderCredentials | undefined,
@@ -1061,11 +1221,13 @@ const assertTierApplies = (
  * `providerCredentials`: the object itself, or what the resolver returns for
  * that environment and agent. Resolved credentials are appended to `secrets`
  * (the redaction set every later request is covered by) BEFORE the request that
- * carries them is built.
+ * carries them is built. A federated token provider in them is not called here:
+ * the caller resolves it ({@link resolveFederatedToken}) right before the
+ * request that carries the token.
  */
 export const providerCredentialsFor =
   (
-    source: ProviderCredentials | ProviderCredentialsResolver | undefined,
+    source: ProviderCredentialsInput | ProviderCredentialsResolver | undefined,
     managementEnvId: string,
     secrets: LabeledSecret[],
     operation: AgentOperation = 'initialization',
@@ -1085,7 +1247,7 @@ export const providerCredentialsFor =
   ): ((
     env: ResolvedEnvironment,
     agent: CloudAgent,
-  ) => Promise<ProviderCredentials | undefined | null>) =>
+  ) => Promise<ProviderCredentialsInput | undefined | null>) =>
   async (env, agent) => {
     if (typeof source !== 'function') {
       return source;
@@ -1128,6 +1290,9 @@ export const providerCredentialsFor =
           `${key} credentials, but the providerCredentials resolver returned none for it.`,
       );
     }
+    // A Promise in place of a token provider gets its own message, not the
+    // partial-keys one.
+    refuseMalformedTokens([agent.provider], resolved);
     const problem =
       agent.provider === 'AWS' ? partialAwsCredentials(resolved) : null;
     if (problem !== null) {
@@ -1211,6 +1376,13 @@ export async function deployEnvironment(
     typeof opts.providerCredentials === 'function'
       ? undefined
       : opts.providerCredentials;
+  // Refuse a federated token that is neither a string nor a function (a token
+  // provider's Promise passed in place of the provider) before anything is
+  // written, for the clouds the tree has agents on.
+  refuseMalformedTokens(
+    ordered.flatMap(e => e.cloudAgents.map(a => a.provider)),
+    staticCredentials,
+  );
   // Refuse a partial AWS set before anything is written — only when the tree has
   // an AWS agent those credentials could be sent for.
   const hasAwsAgent = ordered.some(e =>
@@ -1294,7 +1466,7 @@ export async function deployEnvironment(
 
   // 4. cloud-agent initialization
   const managementEnvId = formatEnvironmentId(tree.management.id);
-  const credentialsFor = providerCredentialsFor(
+  const unresolvedCredentialsFor = providerCredentialsFor(
     opts.providerCredentials,
     managementEnvId,
     deploymentSecrets,
@@ -1310,6 +1482,23 @@ export async function deployEnvironment(
           `${agent.provider} credentials initializes it.`,
       ),
   );
+  // Asked right before each initialize request, so a federated token provider
+  // mints the token that request carries, and no other.
+  const credentialsFor = async (
+    env: ResolvedEnvironment,
+    agent: CloudAgent,
+  ): Promise<ProviderCredentials | undefined | null> => {
+    const credentials = await unresolvedCredentialsFor(env, agent);
+    if (credentials === null) {
+      return null;
+    }
+    return resolveFederatedToken(
+      credentials,
+      agent,
+      formatEnvironmentId(env.id),
+      deploymentSecrets,
+    );
+  };
 
   // Management outcome per provider, filled as the management env's agents are
   // handled — which is always before any operational env's (`ordered`).
