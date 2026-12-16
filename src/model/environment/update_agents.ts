@@ -31,6 +31,7 @@ import {
 } from './environment';
 import {
   agentAccountId,
+  checkCredentialShape,
   envUri,
   fetchInitializationStatus,
   initHeaders,
@@ -38,10 +39,12 @@ import {
   partialAwsCredentials,
   providerCredentialsFor,
   providerPath,
+  resolveFederatedToken,
   withVersionHint,
   type InitializationRun,
 } from './service';
 import {formatEnvironmentId, type ProviderCredentials} from './types';
+import type {ProviderCredentialsInput} from './provider_credentials_input';
 import type {UpdateEnvironmentAgentsOptions} from './update_environment_agents_options';
 import type {EnvironmentUpdateResult} from './environment_update_result';
 
@@ -86,13 +89,13 @@ const hasUpdateSteps = (
 
 /** True when `credentials` carry anything for `agent`'s provider. */
 const coversProvider = (
-  credentials: ProviderCredentials | undefined,
+  credentials: ProviderCredentialsInput | undefined,
   agent: CloudAgent,
-): credentials is ProviderCredentials =>
+): credentials is ProviderCredentialsInput =>
   credentials !== undefined &&
   credentials !== null &&
   Boolean(
-    credentials[agent.provider.toLowerCase() as keyof ProviderCredentials],
+    credentials[agent.provider.toLowerCase() as keyof ProviderCredentialsInput],
   );
 
 /** Poll an update to a terminal status, ignoring the run it was started over. */
@@ -256,15 +259,16 @@ export async function updateEnvironmentAgents(
     const covered = selected.filter(({agent}) =>
       coversProvider(staticCredentials, agent),
     );
+    for (const {agent} of covered) {
+      // Throws on the shapes initialize refuses too (static and federated mixed,
+      // a malformed token). Shape only: no token provider is called here.
+      checkCredentialShape(agent, staticCredentials, 'update');
+    }
     if (covered.some(({agent}) => agent.provider === 'AWS')) {
       const problem = partialAwsCredentials(staticCredentials);
       if (problem !== null) {
         throw new Error(`providerCredentials.aws: ${problem}`);
       }
-    }
-    for (const {agent} of covered) {
-      // Throws on the shapes initialize refuses too (static and federated mixed).
-      initHeaders(agent, staticCredentials, 'update');
     }
   }
 
@@ -316,19 +320,18 @@ export async function updateEnvironmentAgents(
     // headers, with the credentials the control plane already holds.
     let providerHeaders: Record<string, string> = {};
     let sent: ProviderCredentials | undefined;
+    let credentials: ProviderCredentialsInput | undefined;
     if (source !== undefined) {
-      const credentials = await credentialsFor(env, agent);
-      if (credentials === null) {
+      const found = await credentialsFor(env, agent);
+      if (found === null) {
         continue;
       }
-      if (coversProvider(credentials, agent)) {
-        providerHeaders = initHeaders(agent, credentials, 'update');
-        sent = credentials;
-      }
+      credentials = found;
     }
 
     // Snapshot right before the request, so nothing that happens to the run
     // between the read and the update can pass for the update's own progress.
+    // Only minting a federated token comes after it.
     let before: InitializationRun | null = null;
     if (mode === 'wait') {
       before = await fetchInitializationStatus(env, provider, scopedCfg);
@@ -338,6 +341,17 @@ export async function updateEnvironmentAgents(
             'update. Initialize it first (cloud.environments.deploy).',
         );
       }
+    }
+
+    if (coversProvider(credentials, agent)) {
+      sent = await resolveFederatedToken(
+        credentials,
+        agent,
+        envId,
+        secrets,
+        'update',
+      );
+      providerHeaders = initHeaders(agent, sent, 'update');
     }
 
     log(quiet, 'INFO', 'Starting cloud-agent update', {
