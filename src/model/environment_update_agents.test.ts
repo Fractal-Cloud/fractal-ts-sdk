@@ -541,3 +541,152 @@ describe('cloud.environments.updateAgents()', () => {
     expect(logged).toMatch(/ERROR Cloud-agent update timed out .*timeoutMs=30/);
   });
 });
+
+describe('cloud.environments.updateAgents() — federated token provider', () => {
+  beforeEach(() => {
+    h.requests.length = 0;
+    h.state.queue = [];
+  });
+
+  const gcpWith = (federatedToken: unknown) => ({
+    gcp: {
+      serviceAccountEmail: 'sa@p.iam',
+      workloadIdentityProvider: 'projects/1/x',
+      federatedToken,
+    } as never,
+  });
+  const mgmtGcp = (a: {environment: {shortName: string}; provider: string}) =>
+    a.environment.shortName === 'mgmt' && a.provider === 'GCP';
+
+  it('is called once per update request, not while validating', async () => {
+    h.state.queue = [{status: 202}];
+    const federatedToken = vi.fn(() => 'gcp-jwt');
+    await cloud.environments.updateAgents(tree(), {
+      quiet: true,
+      only: mgmtGcp,
+      providerCredentials: gcpWith(federatedToken),
+    });
+    expect(federatedToken).toHaveBeenCalledTimes(1);
+    expect(h.requests).toHaveLength(1);
+    expect(h.requests[0].headers['X-GCP-Federated-Token']).toBe('gcp-jwt');
+  });
+
+  it('wait: mints the token after the snapshot read, right before the update', async () => {
+    const before = run('Completed', [step(1, 'FractalCloudAgent', 'Completed')]);
+    const after = run('Completed', [
+      step(1, 'FractalCloudAgent', 'Completed'),
+      step(2, 'Update to 1.2.3', 'Completed'),
+    ]);
+    h.state.queue = [before, {status: 202}, after];
+    const mintedAfter: number[] = [];
+    await cloud.environments.updateAgents(tree(), {
+      quiet: true,
+      agentUpdate: 'wait',
+      pollIntervalMs: 1,
+      only: mgmtGcp,
+      providerCredentials: gcpWith(() => {
+        mintedAfter.push(h.requests.length);
+        return 'gcp-jwt';
+      }),
+    });
+    expect(mintedAfter).toEqual([1]);
+    expect(`${h.requests[0].method} ${h.requests[0].url.slice(API.length)}`).toBe(
+      'GET /mgmt/initializer/gcp/status',
+    );
+    expect(`${h.requests[1].method} ${h.requests[1].url.slice(API.length)}`).toBe(
+      'POST /mgmt/initializer/gcp/update',
+    );
+    expect(h.requests[1].headers['X-GCP-Federated-Token']).toBe('gcp-jwt');
+  });
+
+  it('wait: an agent never initialized is refused without minting a token', async () => {
+    h.state.queue = [{status: 404}];
+    const federatedToken = vi.fn(() => 'gcp-jwt');
+    await expect(
+      cloud.environments.updateAgents(tree(), {
+        quiet: true,
+        agentUpdate: 'wait',
+        pollIntervalMs: 1,
+        only: mgmtGcp,
+        providerCredentials: gcpWith(federatedToken),
+      }),
+    ).rejects.toThrow(/no initialization run/i);
+    expect(federatedToken).not.toHaveBeenCalled();
+  });
+
+  it('wait: a minted token is redacted from a later status-poll error', async () => {
+    h.state.queue = [
+      run('Completed', []),
+      {status: 202},
+      {status: 500, body: {message: 'rejected token gcp-minted-xyz'}},
+    ];
+    const err = await cloud.environments
+      .updateAgents(tree(), {
+        quiet: true,
+        agentUpdate: 'wait',
+        pollIntervalMs: 1,
+        only: mgmtGcp,
+        providerCredentials: gcpWith(async () => 'gcp-minted-xyz'),
+      })
+      .then(
+        () => expect.fail('expected the poll to fail'),
+        (e: unknown) => e,
+      );
+    const text = `${String(err)} ${JSON.stringify(err)}`;
+    expect(text).toContain('rejected token');
+    expect(text).not.toContain('gcp-minted-xyz');
+  });
+
+  it('a provider that throws fails clearly and sends no update', async () => {
+    await expect(
+      cloud.environments.updateAgents(tree(), {
+        quiet: true,
+        only: mgmtGcp,
+        providerCredentials: gcpWith(() => {
+          throw new Error('OIDC endpoint unreachable');
+        }),
+      }),
+    ).rejects.toThrow(
+      /providerCredentials\.gcp\.federatedToken token provider failed for the GCP agent of environment 'Organizational\/.*\/mgmt': OIDC endpoint unreachable/,
+    );
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('a provider that returns no token fails clearly and sends no update', async () => {
+    await expect(
+      cloud.environments.updateAgents(tree(), {
+        quiet: true,
+        only: mgmtGcp,
+        providerCredentials: gcpWith(async () => ''),
+      }),
+    ).rejects.toThrow(/returned no token .* non-empty string/);
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('refuses a Promise in place of a provider before sending anything', async () => {
+    await expect(
+      cloud.environments.updateAgents(tree(), {
+        quiet: true,
+        only: mgmtGcp,
+        providerCredentials: gcpWith(Promise.resolve('gcp-jwt')),
+      }),
+    ).rejects.toThrow(/providerCredentials\.gcp\.federatedToken is a Promise/);
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('refuses an AWS web identity token that is a Promise with that message, not as partial keys', async () => {
+    await expect(
+      cloud.environments.updateAgents(tree(), {
+        quiet: true,
+        only: a => a.provider === 'AWS',
+        providerCredentials: {
+          aws: {
+            roleArn: 'arn:aws:iam::111111111111:role/ci',
+            webIdentityToken: Promise.resolve('aws-jwt'),
+          } as never,
+        },
+      }),
+    ).rejects.toThrow(/providerCredentials\.aws\.webIdentityToken is a Promise/);
+    expect(h.requests).toHaveLength(0);
+  });
+});

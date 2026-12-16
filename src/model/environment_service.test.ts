@@ -1703,3 +1703,364 @@ describe('cloud.environments.list() / get() — response validation', () => {
     });
   });
 });
+
+/**
+ * A federated token provider instead of a token string. A CI OIDC token lives
+ * minutes; a deploy that waits on the management initialization reaches the
+ * operational one long after a token minted at start has expired (Azure:
+ * AADSTS700024). The provider is called right before each initialize instead.
+ */
+describe('cloud.environments.deploy() — federated token provider', () => {
+  beforeEach(() => {
+    h.requests.length = 0;
+    h.state.queue = [];
+  });
+
+  const mgmtAndProd = () =>
+    mgmtOnly().withOperationalEnvironments([
+      OperationalEnvironment({
+        shortName: 'prod',
+        resourceGroups: [rg('prod-rg')],
+      }).withAzureSubscription({
+        region: 'northeurope',
+        subscriptionId: 'sub-prod',
+      }),
+    ]);
+
+  /** Both environments created, each Azure agent started and Completed. */
+  const mgmtAndProdQueue = () => [
+    {status: 404}, // fetch mgmt → create
+    {status: 201}, // create mgmt
+    {status: 404}, // fetch prod → create
+    {status: 201}, // create prod
+    {status: 404}, // mgmt azure status
+    {status: 202}, // mgmt azure init
+    {status: 200, body: {initializationRun: {status: 'Completed'}}},
+    {status: 404}, // prod azure status
+    {status: 202}, // prod azure init
+    {status: 200, body: {initializationRun: {status: 'Completed'}}},
+  ];
+
+  const initsOf = () => h.requests.filter(r => r.url.endsWith('/initialize'));
+
+  it('is called once per initialize, in order, right before each one', async () => {
+    h.state.queue = mgmtAndProdQueue();
+    // How many requests had been sent when each token was minted.
+    const mintedAfter: number[] = [];
+    const federatedToken = vi.fn(async () => {
+      mintedAfter.push(h.requests.length);
+      return `jwt-${mintedAfter.length}`;
+    });
+    await cloud.environments.deploy(mgmtAndProd(), {
+      quiet: true,
+      agentInit: 'wait',
+      pollIntervalMs: 1,
+      providerCredentials: {azure: {clientId: 'app-reg-id', federatedToken}},
+    });
+
+    expect(federatedToken).toHaveBeenCalledTimes(2);
+    const inits = initsOf();
+    expect(inits.map(r => r.url)).toEqual([
+      `https://api.fractal.cloud/environments/Personal/${OWNER}/mgmt/initializer/azure/initialize`,
+      `https://api.fractal.cloud/environments/Personal/${OWNER}/prod/initializer/azure/initialize`,
+    ]);
+    expect(inits.map(r => r.headers['X-Azure-Client-Assertion'])).toEqual([
+      'jwt-1',
+      'jwt-2',
+    ]);
+    // Each token was minted right before its own initialize: after the status
+    // read that decided to start it, before the request itself.
+    expect(mintedAfter.map(n => h.requests[n])).toEqual(inits);
+    expect(mintedAfter.map(n => h.requests[n - 1].method)).toEqual([
+      'GET',
+      'GET',
+    ]);
+  });
+
+  it('a static token string still works', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}, {status: 202}];
+    await cloud.environments.deploy(mgmtOnly(), {
+      quiet: true,
+      providerCredentials: {
+        azure: {clientId: 'app-reg-id', federatedToken: 'static-jwt'},
+      },
+    });
+    const init = initsOf()[0];
+    expect(init.headers['X-Azure-SP-Client-ID']).toBe('app-reg-id');
+    expect(init.headers['X-Azure-Client-Assertion']).toBe('static-jwt');
+  });
+
+  it('a sync provider works', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}, {status: 202}];
+    await cloud.environments.deploy(mgmtOnly(), {
+      quiet: true,
+      providerCredentials: {
+        azure: {clientId: 'app-reg-id', federatedToken: () => 'sync-jwt'},
+      },
+    });
+    expect(initsOf()[0].headers['X-Azure-Client-Assertion']).toBe('sync-jwt');
+  });
+
+  it('an async provider returned by an (untyped) resolver is called too', async () => {
+    // A resolver is typed to return token strings: it runs right before each
+    // initialize already. One that returns a provider anyway still works.
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}, {status: 202}];
+    const federatedToken = vi.fn(async () => 'resolver-jwt');
+    await cloud.environments.deploy(mgmtOnly(), {
+      quiet: true,
+      providerCredentials: () =>
+        ({azure: {clientId: 'app-reg-id', federatedToken}}) as never,
+    });
+    expect(federatedToken).toHaveBeenCalledTimes(1);
+    expect(initsOf()[0].headers['X-Azure-Client-Assertion']).toBe(
+      'resolver-jwt',
+    );
+  });
+
+  it('is not called when no initialize is sent', async () => {
+    h.state.queue = [
+      {status: 404}, // fetch env → create
+      {status: 201}, // create env
+      {status: 200, body: {initializationRun: {status: 'Completed'}}},
+    ];
+    const federatedToken = vi.fn(() => 'unused');
+    await cloud.environments.deploy(mgmtOnly(), {
+      quiet: true,
+      providerCredentials: {azure: {clientId: 'app-reg-id', federatedToken}},
+    });
+    expect(federatedToken).not.toHaveBeenCalled();
+    expect(initsOf()).toHaveLength(0);
+  });
+
+  it('a provider that throws fails with an error naming the provider and environment', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}];
+    const err = await cloud.environments
+      .deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: {
+          azure: {
+            clientId: 'app-reg-id',
+            federatedToken: async () => {
+              throw new Error('OIDC endpoint unreachable');
+            },
+          },
+        },
+      })
+      .then(
+        () => expect.fail('expected the deploy to fail'),
+        (e: unknown) => e,
+      );
+    expect(err).toBeInstanceOf(Error);
+    expect((err as Error).message).toMatch(
+      /providerCredentials\.azure\.federatedToken token provider failed for the AZURE agent of environment 'Personal\/.*\/mgmt': OIDC endpoint unreachable/,
+    );
+    expect((err as Error).cause).toBeUndefined();
+    expect(initsOf()).toHaveLength(0);
+  });
+
+  it('a throwing provider quoting a token minted earlier has it redacted', async () => {
+    h.state.queue = mgmtAndProdQueue();
+    let calls = 0;
+    const err = await cloud.environments
+      .deploy(mgmtAndProd(), {
+        quiet: true,
+        agentInit: 'wait',
+        pollIntervalMs: 1,
+        providerCredentials: {
+          azure: {
+            clientId: 'app-reg-id',
+            federatedToken: () => {
+              calls += 1;
+              if (calls === 1) {
+                return 'first-minted-jwt';
+              }
+              throw new Error('refusing to reuse first-minted-jwt');
+            },
+          },
+        },
+      })
+      .then(
+        () => expect.fail('expected the deploy to fail'),
+        (e: unknown) => e,
+      );
+    expect((err as Error).message).toMatch(/token provider failed .*\/prod'/);
+    expect(`${String(err)} ${JSON.stringify(err)}`).not.toContain(
+      'first-minted-jwt',
+    );
+  });
+
+  it('a provider that returns no token fails clearly', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}];
+    await expect(
+      cloud.environments.deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: {
+          azure: {clientId: 'app-reg-id', federatedToken: () => ''},
+        },
+      }),
+    ).rejects.toThrow(/returned no token .* non-empty string/);
+    expect(initsOf()).toHaveLength(0);
+  });
+
+  it('refuses a provider mixed with an SP secret without calling it', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}];
+    const federatedToken = vi.fn(() => 'jwt');
+    await expect(
+      cloud.environments.deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: {
+          azure: {
+            spClientId: 'sp',
+            spClientSecret: 'shh',
+            federatedToken,
+          } as never,
+        },
+      }),
+    ).rejects.toThrow(/both static and federated/);
+    expect(federatedToken).not.toHaveBeenCalled();
+  });
+
+  it('refuses a Promise in place of a provider before writing anything', async () => {
+    // `federatedToken: mint()` instead of `() => mint()`: not typechecked in a
+    // one-file project, and it would otherwise be read as no token at all.
+    await expect(
+      cloud.environments.deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: {
+          azure: {
+            clientId: 'app-reg-id',
+            federatedToken: Promise.resolve('jwt'),
+          } as never,
+        },
+      }),
+    ).rejects.toThrow(
+      /providerCredentials\.azure\.federatedToken is a Promise.*federatedToken: \(\) => mintToken\(\)/,
+    );
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('refuses a token that is neither a string nor a function before writing anything', async () => {
+    await expect(
+      cloud.environments.deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: {
+          azure: {clientId: 'app-reg-id', federatedToken: 42} as never,
+        },
+      }),
+    ).rejects.toThrow(
+      /providerCredentials\.azure\.federatedToken must be a token string or a function that returns one; got a number/,
+    );
+    expect(h.requests).toHaveLength(0);
+  });
+
+  it('refuses a Promise a resolver returns, before its initialize', async () => {
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}];
+    await expect(
+      cloud.environments.deploy(mgmtOnly(), {
+        quiet: true,
+        providerCredentials: () =>
+          ({
+            azure: {
+              clientId: 'app-reg-id',
+              federatedToken: Promise.resolve('jwt'),
+            },
+          }) as never,
+      }),
+    ).rejects.toThrow(/federatedToken is a Promise/);
+    expect(initsOf()).toHaveLength(0);
+  });
+
+  it('aws web identity: mints the token per initialize', async () => {
+    const awsMgmt = ManagementEnvironment({
+      id: {type: 'Personal', ownerId: OWNER, shortName: 'mgmt'},
+      resourceGroups: [rg('mgmt-rg')],
+    }).withAwsCloudAgent({
+      region: 'eu-west-1',
+      organizationId: 'o-abc',
+      accountId: '123456789012',
+    });
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}, {status: 202}];
+    await cloud.environments.deploy(awsMgmt, {
+      quiet: true,
+      providerCredentials: {
+        aws: {
+          roleArn: 'arn:aws:iam::123456789012:role/ci',
+          webIdentityToken: async () => 'aws-jwt',
+        },
+      },
+    });
+    const init = initsOf()[0];
+    expect(init.headers['X-AWS-Role-Arn']).toBe(
+      'arn:aws:iam::123456789012:role/ci',
+    );
+    expect(init.headers['X-AWS-Web-Identity-Token']).toBe('aws-jwt');
+    expect(init.headers['X-AWS-Access-Key-ID']).toBeUndefined();
+  });
+
+  it('gcp workload identity: mints the token per initialize', async () => {
+    const gcpMgmt = ManagementEnvironment({
+      id: {type: 'Personal', ownerId: OWNER, shortName: 'mgmt'},
+      resourceGroups: [rg('mgmt-rg')],
+    }).withGcpCloudAgent({
+      region: 'europe-west1',
+      organizationId: 'org-1',
+      projectId: 'mgmt-project',
+    });
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}, {status: 202}];
+    await cloud.environments.deploy(gcpMgmt, {
+      quiet: true,
+      providerCredentials: {
+        gcp: {
+          serviceAccountEmail: 'sa@p.iam',
+          workloadIdentityProvider: 'projects/1/x',
+          federatedToken: async () => 'gcp-jwt',
+        },
+      },
+    });
+    const init = initsOf()[0];
+    expect(init.headers['X-GCP-Service-Account-Email']).toBe('sa@p.iam');
+    expect(init.headers['X-GCP-Federated-Token']).toBe('gcp-jwt');
+    expect(init.headers['X-GCP-Service-Account-Credentials']).toBeUndefined();
+  });
+});
+
+describe('cloud.environments.deploy() — malformed token from a resolver', () => {
+  beforeEach(() => {
+    h.requests.length = 0;
+    h.state.queue = [];
+  });
+
+  it('an AWS web identity Promise gets the Promise message, not the partial-keys one', async () => {
+    const awsMgmt = ManagementEnvironment({
+      id: {type: 'Personal', ownerId: OWNER, shortName: 'mgmt'},
+      resourceGroups: [rg('mgmt-rg')],
+    }).withAwsCloudAgent({
+      region: 'eu-west-1',
+      organizationId: 'o-abc',
+      accountId: '123456789012',
+    });
+    h.state.queue = [{status: 404}, {status: 201}, {status: 404}];
+    const err = await cloud.environments
+      .deploy(awsMgmt, {
+        quiet: true,
+        providerCredentials: () =>
+          ({
+            aws: {
+              roleArn: 'arn:aws:iam::123456789012:role/ci',
+              webIdentityToken: Promise.resolve('aws-jwt'),
+            },
+          }) as never,
+      })
+      .then(
+        () => expect.fail('expected the deploy to fail'),
+        (e: unknown) => e,
+      );
+    expect((err as Error).message).toMatch(
+      /providerCredentials\.aws\.webIdentityToken is a Promise/,
+    );
+    expect((err as Error).message).not.toMatch(/missing: accessKeyId/);
+    expect(h.requests.filter(r => r.url.endsWith('/initialize'))).toHaveLength(
+      0,
+    );
+  });
+});
