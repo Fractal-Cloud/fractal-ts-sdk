@@ -67,6 +67,10 @@ import type {
   LiveSystemComponent,
   Provider,
 } from '../core';
+import type {AksNodePool} from './aks_node_pool';
+import type {AksNodePoolSettings} from './aks_node_pool_settings';
+import {aksNodePools, requireAksNodePools} from './aks_node_pools';
+import {ABSENT_AKS_NODE_POOLS} from './aks_absent_node_pools';
 import type {EksAutoModeNodePool} from './eks_auto_mode_node_pool';
 import type {EksControlPlaneLogType} from './eks_control_plane_log_type';
 
@@ -473,9 +477,43 @@ export const Eks = defineOffer<
     )(ctx, config);
   },
 });
+
+/**
+ * Azure Kubernetes Service. Node pools come from the offer's `nodePools`, or
+ * from the neutral `withNodePools` with the AKS-only settings added by pool
+ * name in `nodePoolSettings`. When any pool declares `agentPoolMode`, at least
+ * one must be a `System` pool. Pools that declare no mode are sent as they are:
+ * the agent defaults them to `System` on a deployed cluster and refuses to
+ * create a new cluster without an explicit `System` pool. A cluster that
+ * declares no pools emits no `nodePools` key, so the agent leaves a deployed
+ * cluster's pools as they are (it refuses to create a new cluster without
+ * pools). Once pools are declared, the agent deletes any pool the list leaves
+ * out.
+ */
 export const Aks = defineOffer<
   'NetworkAndCompute.ContainerPlatform',
-  ContractConfig<typeof NetworkAndCompute_PaaS_AzureAks, 'nodePools'>
+  ContractConfig<
+    typeof NetworkAndCompute_PaaS_AzureAks,
+    never,
+    {
+      /**
+       * The cluster's node pools; `agentPoolMode` is required here, and at
+       * least one pool must be a `System` pool.
+       * Replaces the neutral `withNodePools` value, so it is refused when that
+       * value is a locked guardrail.
+       */
+      nodePools?: readonly AksNodePool[];
+    }
+  > & {
+    /**
+     * The AKS-only settings of the neutral `withNodePools` pools, by pool name,
+     * e.g. `{system: {agentPoolMode: 'System', machineType: 'Standard_D2s_v5'}}`.
+     * Added to the pools; a neutral field of the same name wins, so the
+     * neutral fields of a locked pool are never changed, and the AKS-only
+     * settings are added. Not sent to the agent as such.
+     */
+    nodePoolSettings?: Readonly<Record<string, AksNodePoolSettings>>;
+  }
 >({
   satisfies: 'NetworkAndCompute.ContainerPlatform',
   contract: NetworkAndCompute_PaaS_AzureAks,
@@ -489,10 +527,34 @@ export const Aks = defineOffer<
       'the agent declares no network policy provider for AKS',
     ),
   },
-  instantiate: containerPlatformInstantiate(
-    NetworkAndCompute_PaaS_AzureAks.offerType,
-    'Azure',
-  ),
+  instantiate: (ctx, config) => {
+    const {
+      nodePoolSettings,
+      nodePools: offerNodePools,
+      ...otherConfig
+    } = config;
+    const nodePools = requireAksNodePools(
+      ctx.id,
+      aksNodePools(
+        ctx.id,
+        ctx.parameters.nodePools,
+        offerNodePools,
+        nodePoolSettings,
+      ),
+      ABSENT_AKS_NODE_POOLS,
+    );
+    // The resolved pools are the only nodePools emitted: none at all when
+    // omitted, never an empty list the agent would read as declared.
+    const parameters = {...ctx.parameters};
+    delete parameters.nodePools;
+    if (nodePools !== undefined) {
+      parameters.nodePools = nodePools;
+    }
+    return containerPlatformInstantiate(
+      NetworkAndCompute_PaaS_AzureAks.offerType,
+      'Azure',
+    )({...ctx, parameters}, otherConfig);
+  },
 });
 export const Gke = defineOffer<
   'NetworkAndCompute.ContainerPlatform',

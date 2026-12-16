@@ -11,6 +11,34 @@ of truth for what is on npm.
 
 ## Unreleased
 
+### Added — AKS node pools the agent accepts
+
+- The `Aks` offer takes `nodePools`, each a neutral `NodePool` plus the AKS-only settings
+  (`AksNodePool`): `agentPoolMode` (`'System'` or `'User'`, required), `machineType` (the VM size),
+  `osType`, `osSku`, `diskSizeGb`, `initialNodeCount`, `maxPodsPerNode`, `maxSurge` (a whole number
+  of nodes; the agent reads an integer, so a percentage such as `'33%'` is not supported),
+  `drainTimeoutInMinutes`, `nodeTaints` and `labels`. The names are the agent's contract keys.
+- For pools declared in the blueprint with `.withNodePools()` (locked ones included), the offer's
+  `nodePoolSettings` adds the AKS-only settings by pool name (`AksNodePoolSettings`); the neutral
+  fields are never changed. Settings for a pool the blueprint does not declare, settings without
+  blueprint pools, and `nodePoolSettings` together with `nodePools` are refused.
+- Declared pools fail before deploy where the agent would refuse them: no `System` pool among pools
+  that declare `agentPoolMode` (compared trimmed and case-insensitively), a pool without a name,
+  two pools of one name, a Windows System pool. `Eks` and `Gke` emit the neutral pools as before,
+  with no AKS-only field.
+- Pools that declare no `agentPoolMode` (`.withNodePools()` without `nodePoolSettings`) are sent
+  unchanged, as in 3.1.0: the agent defaults each of them to `System` on a deployed cluster, and
+  refuses to create a new cluster without an explicit `System` pool.
+- **A cluster that declares no node pools behaves as in 3.1.0:** no `nodePools` key is sent (an
+  empty `.withNodePools([])`, which 3.1.0 sent as `nodePools: []`, is now omitted; the agent treats
+  the two the same), and nothing is refused. The agent then leaves a deployed cluster's pools as
+  they are, and refuses to create a new cluster without a System pool.
+- **Warning: once a cluster declares `nodePools`, the agent deletes every pool the list leaves
+  out.** Before adding pools to a deployed cluster, declare EVERY pool it has, by its current name,
+  `agentPoolMode` and VM size (`machineType`); list them with
+  `az aks nodepool list -g <resource-group> --cluster-name <cluster> -o table`. The SDK's error
+  messages for refused pools lead with this.
+
 ### Added — federated token providers: a fresh OIDC token per initialize
 
 - `azure.federatedToken`, `gcp.federatedToken` and `aws.webIdentityToken` in a
@@ -43,6 +71,8 @@ of truth for what is on npm.
   as before. A resolver still returns token strings: it is asked right before each
   request already. Code that reads the `providerCredentials` option back now gets
   a `ProviderCredentialsInput`, not a `ProviderCredentials`.
+
+## 3.1.0
 
 ### Added — one-file projects: `npx @fractal_cloud/sdk deploy infra.ts`
 
