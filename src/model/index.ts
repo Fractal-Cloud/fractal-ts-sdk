@@ -125,6 +125,9 @@ export type {EnvironmentSecretsSelection} from './offers/environment_secrets_sel
 // Offer catalogue (concrete — vendor or vendor-neutral)
 export * from './offers/network_and_compute';
 export type {EksAutoModeNodePool} from './offers/eks_auto_mode_node_pool';
+export type {AksNodePool} from './offers/aks_node_pool';
+export type {AksNodePoolSettings} from './offers/aks_node_pool_settings';
+export type {AgentPoolMode} from './offers/agent_pool_mode';
 export type {EksControlPlaneLogType} from './offers/eks_control_plane_log_type';
 export type {LoadBalancerScheme} from './components/load_balancer_scheme';
 export type {VmSize} from './components/vm_size';
