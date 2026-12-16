@@ -235,6 +235,9 @@ export const CATALOGUE_COMPONENTS: Readonly<
  *    the Container Apps Environment, which is that component's container
  *    platform, and `CustomWorkloads.PaaS.Workload` has no parent to nest it in.
  *    Its agent contract names the service `NetworkAndCompute.CaaS.AzureContainerAppWorkload`.
+ *  - FractalOpenSearch: a PaaS offer (aria-agent-fractalcloud's service
+ *    `Storage.PaaS.Search`), while the catalogue's Search exists only as CaaS
+ *    (`Storage.CaaS.Search`).
  */
 export const DELIVERY_MODEL_EXEMPT_OFFERS: ReadonlySet<string> = new Set([
   'NetworkAndCompute.CaaS.OpenshiftSecurityGroup',
@@ -242,6 +245,7 @@ export const DELIVERY_MODEL_EXEMPT_OFFERS: ReadonlySet<string> = new Set([
   'NetworkAndCompute.CaaS.OpenshiftService',
   'Security.CaaS.Keycloak',
   'CustomWorkloads.PaaS.AzureContainerApp',
+  'Storage.PaaS.FractalOpenSearch',
 ]);
 
 /** The delivery models `abstractType` can be published under. Empty for a tag
