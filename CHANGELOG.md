@@ -9,7 +9,7 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
-## Unreleased
+## 3.2.0
 
 ### Added — AKS node pools the agent accepts
 
@@ -71,6 +71,55 @@ of truth for what is on npm.
   as before. A resolver still returns token strings: it is asked right before each
   request already. Code that reads the `providerCredentials` option back now gets
   a `ProviderCredentialsInput`, not a `ProviderCredentials`.
+
+### Added — Fractal Cloud managed-service offers (aria-agent-fractalcloud v0.1.0)
+
+- One offer per service aria-agent-fractalcloud v0.1.0 publishes, all provider `FractalCloud`,
+  delivery model `PaaS`. Storage: `FractalValkey` (`KeyValueDbms`), `FractalFerretDb`
+  (`DocumentDbms`), `FractalOpenSearch` (`Search`), `FractalObjectStorage` and
+  `FractalObjectStorageBucket` (`ObjectStorage`). Messaging: `FractalKafka` and `FractalArtemis`
+  (`Broker`), `FractalKafkaTopic`, `FractalArtemisQueue` and `FractalArtemisTopic`
+  (`MessagingEntity`). Big data: `FractalDatalake`, `FractalUnityCatalog`,
+  `FractalUnityCatalogTable`, `FractalSparkPlatform`, `FractalSparkCluster`, `FractalSparkJob` and
+  `FractalMlflow`. `FractalOpenSearch` is a PaaS offer on `Search`, which the catalog lists as
+  CaaS only; it is selected on a `Search` at its default model.
+- Each service is refused unless it reaches a `NetworkAndCompute.PaaS.Kubernetes` cluster of its
+  own Live System through its dependencies (directly or through its parent), since the agent
+  installs it on that cluster and never on another Live System's. A topic, queue, bucket, table,
+  Spark cluster or Spark job must depend on exactly one parent of its own Live System (a bucket on
+  a `FractalObjectStorage` or a `FractalDatalake`). `FractalUnityCatalog` takes
+  `storageBuckets`, `storageEndpoint` and `storageCredentialsSecret` together, or none.
+- Managed profiles: the agent runs each service with a fixed profile and publishes no parameter
+  for it, so `withHaLayout`, `withBackupPolicy`, `withMaintenanceWindow` and `withVersionLine` are
+  refused with what the agent does for that service, never more: only Valkey, FerretDB and Unity
+  Catalog are backed up; OpenSearch, Kafka, the object storage and the datalake are not upgraded in
+  a maintenance window; the object storage, the datalake and the Spark platform are not highly
+  available. The exception is `FractalObjectStorage` and `FractalDatalake`, whose layout's
+  replicas become the MinIO server count (`spreadZones: true` is refused).
+- Incoming links are rewritten into the settings the agent's access policy reads, or refused where
+  it would grant nothing: Valkey takes `accessMode` (and an optional `keyPattern`), FerretDB
+  `accessMode: 'readWrite'` only, Unity Catalog `accessMode` on a required `resource`, an Artemis
+  queue or topic `publish`, `subscribe` or `publish-subscribe`. A link to an Artemis broker is
+  refused (link to its queues and topics), and a bucket link is accepted only from a
+  `FractalSparkJob`, its `accessMode` translated to `access`. An older OpenSearch link's
+  `{access, indexPrefix}` is translated to `accessMode` and `indexPattern`; one whose `access` and
+  `accessMode` disagree is refused, and so are two consumers whose index patterns overlap. Kafka
+  links pass through unchanged: v0.1.0 has no Kafka access control.
+- Links stay within their own Live System: a link to a referenced component of another Live
+  System (`referenceTo`) is refused for Valkey, FerretDB, OpenSearch, Unity Catalog and its tables,
+  Artemis queues and topics, and buckets, since the agent grants nothing to a consumer outside the
+  service's Live System.
+- The agent grants links only with its access control on (`FRACTALCLOUD_ACCESS_ENABLED`, off by
+  default in v0.1.0); until then each service keeps its engine's own access. v0.1.0 refuses every
+  Spark component (`FractalSparkPlatform`, `FractalSparkCluster`, `FractalSparkJob`,
+  `FractalMlflow`): they can be declared now and deploy once the agent serves them.
+
+No existing offer, setter or wire shape changes.
+
+### Changed — dependencies
+
+- `prettier` 3.10.2, `tsdown` 0.23.9 (development only).
+- CI: `actions/setup-node` 7.2.0, `github/codeql-action` 4.39.6 (not part of the package).
 
 ## 3.1.0
 
