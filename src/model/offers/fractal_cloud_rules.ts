@@ -5,15 +5,21 @@
  *
  * aria-agent-fractalcloud runs each managed service on a Kubernetes cluster of
  * the same Live System, found by walking the component's dependencies to a
- * component of type `NetworkAndCompute.PaaS.Kubernetes`, the KaaS offer type
- * several providers declare. The cluster's provider does not matter, and none
- * is named here.
+ * component of type `NetworkAndCompute.PaaS.Kubernetes`, matched exactly, and
+ * reads the admin kubeconfig that cluster publishes as `kubeconfigSecretRef`.
+ * Only the Aruba and WIIT KaaS agents declare that type and publish that output
+ * (the `ArubaKaas` and `WiitKaas` offers). `Eks`, `Aks` and `Gke` emit their
+ * own types (`PaaS.AwsEks`, `PaaS.AzureAks`, `PaaS.GcpGke`), which the agent
+ * does not find, so a service on one of them is refused.
  */
 import type {LiveSystemComponent} from '../core';
 import type {NeutralRule} from '../neutral_rule';
 import {unsupported} from './neutral_rules';
 
-/** The offer type of the cluster a FractalCloud service runs on. */
+/**
+ * The offer type of the cluster a FractalCloud service runs on, matched
+ * exactly, as its agent does. The `ArubaKaas` and `WiitKaas` offers emit it.
+ */
 export const FRACTAL_CLOUD_CLUSTER_TYPE = 'NetworkAndCompute.PaaS.Kubernetes';
 
 /**
@@ -64,9 +70,9 @@ const refuse = (self: LiveSystemComponent, why: string): never => {
 
 /**
  * Refuse a component that reaches no cluster of its own Live System: the agent
- * installs it on the `NetworkAndCompute.PaaS.Kubernetes` cluster it depends on,
- * directly or through its parent (a topic through its Kafka), and never on
- * another Live System's.
+ * installs it on the `NetworkAndCompute.PaaS.Kubernetes` cluster it depends on
+ * (matched by that exact type), directly or through its parent (a topic
+ * through its Kafka), and never on another Live System's.
  */
 export const refuseWithoutOwnCluster = (
   self: LiveSystemComponent,
@@ -102,7 +108,9 @@ export const refuseWithoutOwnCluster = (
     return refuse(
       self,
       `it reaches no ${FRACTAL_CLOUD_CLUSTER_TYPE} cluster through its dependencies, ` +
-        'and its agent installs it on that cluster: make it (or its parent) dependsOn the ContainerPlatform, selected with an offer of that type',
+        'and its agent installs it on that cluster, matching that exact type: make it (or its parent) dependsOn a ContainerPlatform ' +
+        'selected with ArubaKaas or WiitKaas, the only offers that emit it ' +
+        '(Eks, Aks and Gke emit their own types, which the agent does not find)',
     );
   }
   if (cluster.reference !== undefined) {

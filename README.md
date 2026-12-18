@@ -1201,6 +1201,12 @@ On OpenShift a `LoadBalancer`'s subnet is a MetalLB IP address pool: select `Ope
 | `ContainerPlatform` | `Eks`, `EcsCluster` | `Aks`, `AzureContainerAppsEnvironment` | `Gke` | — | — | — | — |
 | `LoadBalancer` | `AwsLb` | `AzureLb` | `GcpGlb` | — | — | — | `OpenshiftService` |
 
+Two more `ContainerPlatform` offers are managed Kubernetes (KaaS) of providers that are not columns above:
+`ArubaKaas` (Aruba) and `WiitKaas` (WIIT, Talos on OpenStack). Both emit `NetworkAndCompute.PaaS.Kubernetes`.
+Only they can host the Fractal Cloud managed services (`FractalValkey`, `FractalKafka`, ...): that agent finds its
+cluster by that exact type and reads the kubeconfig only the Aruba and WIIT agents publish, so a service on `Eks`,
+`Aks` or `Gke` is refused.
+
 ### CustomWorkloads
 
 | Component | AWS | Azure | GCP | RedHat | Self-hosted |
