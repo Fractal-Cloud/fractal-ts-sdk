@@ -211,11 +211,9 @@ describe('existing offers and the managed-service settings', () => {
         expect(() =>
           oneComponent(component(type), setter, SETTINGS[setter], offer),
         ).toThrow(
-          new RegExp(
-            `Offer ${offer.offerType.replace(/\./g, '\\.')}, selected for 'probe', ` +
-              `cannot honor ${setter} \\('${KEYS[setter]}'\\), a guardrail locked ` +
-              'in the Fractal: the agent publishes no ',
-          ),
+          `Offer ${offer.offerType}, selected for 'probe', ` +
+            `cannot honor ${setter} ('${KEYS[setter]}'), a guardrail locked ` +
+            'in the Fractal: the agent publishes no ',
         );
       });
     }
