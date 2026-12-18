@@ -141,18 +141,16 @@ describe('a FractalCloud offer on a cluster of another type', () => {
     ['Gke', Gke({})],
   ])('is refused on %s, and the refusal names the KaaS offers', (_n, offer) => {
     const cluster = ContainerPlatform({id: 'platform'});
-    expect(() =>
+    const refused = () =>
       build(
         {
           platform: cluster,
           service: KeyValueDbms({id: 'service'}).dependsOn(cluster),
         },
         {platform: offer, service: FractalValkey({})},
-      ),
-    ).toThrow(
-      new RegExp(
-        `it reaches no ${KAAS.replace(/\./g, '\\.')} cluster.*ArubaKaas.*WiitKaas`,
-      ),
-    );
+      );
+    expect(refused).toThrow(`it reaches no ${KAAS} cluster`);
+    expect(refused).toThrow('ArubaKaas');
+    expect(refused).toThrow('WiitKaas');
   });
 });
