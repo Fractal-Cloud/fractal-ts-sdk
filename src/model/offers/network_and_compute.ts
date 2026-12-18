@@ -46,6 +46,8 @@ import {
   NetworkAndCompute_PaaS_AzureAks,
   NetworkAndCompute_PaaS_AzureContainerAppsEnvironment,
   NetworkAndCompute_PaaS_GcpGke,
+  NetworkAndCompute_PaaS_Kubernetes_Aruba,
+  NetworkAndCompute_PaaS_Kubernetes_WIIT,
   NetworkAndCompute_PaaS_ECS,
 } from './generated/network_and_compute';
 import type {ContractConfig} from './contract/contract_config';
@@ -570,6 +572,75 @@ export const Gke = defineOffer<
   instantiate: containerPlatformInstantiate(
     NetworkAndCompute_PaaS_GcpGke.offerType,
     'GCP',
+  ),
+});
+
+/**
+ * Aruba Managed Kubernetes (KaaS), the `NetworkAndCompute.PaaS.Kubernetes`
+ * offer type, which only the Aruba and WIIT KaaS agents declare. It is the
+ * cluster the FractalCloud offers need: aria-agent-fractalcloud finds its
+ * cluster by that exact type, and reads the admin kubeconfig the Aruba agent
+ * publishes as `kubeconfigSecretRef`. The Kubernetes version is the neutral
+ * `withKubernetesVersion`; the agent has no node pools or network policy
+ * provider to set.
+ */
+export const ArubaKaas = defineOffer<
+  'NetworkAndCompute.ContainerPlatform',
+  ContractConfig<
+    typeof NetworkAndCompute_PaaS_Kubernetes_Aruba,
+    'kubernetesVersion'
+  >
+>({
+  satisfies: 'NetworkAndCompute.ContainerPlatform',
+  contract: NetworkAndCompute_PaaS_Kubernetes_Aruba,
+  provider: 'Aruba',
+  deliveryModel: 'PaaS',
+  neutral: {
+    nodePools: unsupported(
+      'the Aruba agent sizes its node pool with nodePoolCount and nodePoolFlavor, not neutral pools',
+    ),
+    networkPolicyProvider: unsupported(
+      'the Aruba agent declares no network policy provider',
+    ),
+  },
+  instantiate: containerPlatformInstantiate(
+    NetworkAndCompute_PaaS_Kubernetes_Aruba.offerType,
+    'Aruba',
+  ),
+});
+
+/**
+ * WIIT Kubernetes (KaaS, Talos on OpenStack), the
+ * `NetworkAndCompute.PaaS.Kubernetes` offer type, which only the Aruba and
+ * WIIT KaaS agents declare. It is the cluster the FractalCloud offers need:
+ * aria-agent-fractalcloud finds its cluster by that exact type, and reads the
+ * admin kubeconfig the WIIT agent publishes as `kubeconfigSecretRef`. The
+ * Kubernetes version is the neutral `withKubernetesVersion`; the agent sizes
+ * the cluster with its control plane and worker settings, and has no node pools
+ * or network policy provider to set.
+ */
+export const WiitKaas = defineOffer<
+  'NetworkAndCompute.ContainerPlatform',
+  ContractConfig<
+    typeof NetworkAndCompute_PaaS_Kubernetes_WIIT,
+    'kubernetesVersion'
+  >
+>({
+  satisfies: 'NetworkAndCompute.ContainerPlatform',
+  contract: NetworkAndCompute_PaaS_Kubernetes_WIIT,
+  provider: 'WIIT',
+  deliveryModel: 'PaaS',
+  neutral: {
+    nodePools: unsupported(
+      'the WIIT agent sizes its nodes with controlPlaneCount, workerCount and their flavors, not neutral pools',
+    ),
+    networkPolicyProvider: unsupported(
+      'the WIIT agent declares no network policy provider',
+    ),
+  },
+  instantiate: containerPlatformInstantiate(
+    NetworkAndCompute_PaaS_Kubernetes_WIIT.offerType,
+    'WIIT',
   ),
 });
 

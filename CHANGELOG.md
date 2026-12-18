@@ -9,6 +9,26 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## 3.2.1
+
+### Added — KaaS offers that emit `NetworkAndCompute.PaaS.Kubernetes`
+
+- `ArubaKaas` and `WiitKaas`: `ContainerPlatform` offers for the Aruba and WIIT managed Kubernetes
+  agents. In 3.2.0 no exported offer emitted `NetworkAndCompute.PaaS.Kubernetes`, so no Live
+  System could satisfy the FractalCloud offers (`FractalValkey`, `FractalKafka`, ...). The
+  Kubernetes version is the neutral `withKubernetesVersion`; node pools and a network policy
+  provider are refused, as those agents declare neither.
+- Only these two providers get an offer: aria-agent-fractalcloud finds its cluster by the exact type
+  `NetworkAndCompute.PaaS.Kubernetes` and reads the `kubeconfigSecretRef` output that only the
+  Aruba and WIIT agents publish. `Eks`, `Aks` and `Gke` emit their own types and are still refused
+  for a FractalCloud service, as in 3.2.0.
+
+### Fixed
+
+- The refusal of a FractalCloud service that reaches no cluster now names the exact type it needs
+  and the offers that emit it (`ArubaKaas`, `WiitKaas`), and says that `Eks`, `Aks` and `Gke` do not
+  count.
+
 ## 3.2.0
 
 ### Added — AKS node pools the agent accepts
