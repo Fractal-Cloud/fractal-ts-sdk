@@ -75,6 +75,7 @@ import {aksNodePools, requireAksNodePools} from './aks_node_pools';
 import {ABSENT_AKS_NODE_POOLS} from './aks_absent_node_pools';
 import type {EksAutoModeNodePool} from './eks_auto_mode_node_pool';
 import type {EksControlPlaneLogType} from './eks_control_plane_log_type';
+import type {VsphereVmConfig} from './vsphere_vm_config';
 
 /**
  * A ContainerPlatform offer emits itself PLUS one Workload live component per
@@ -380,14 +381,38 @@ export const GcpVm = defineOffer<
     tags: unsupported('the agent applies no tags to it'),
   },
 });
+export type {VsphereVmConfig};
+
+const VSPHERE_VM_REQUIRED = [
+  'template',
+  'cluster',
+  'datastore',
+  'datacenter',
+] as const;
+
 export const VsphereVm = defineOffer<
   'NetworkAndCompute.VirtualMachine',
-  {template: string; userData?: string}
+  VsphereVmConfig
 >({
   satisfies: 'NetworkAndCompute.VirtualMachine',
   offerType: 'NetworkAndCompute.IaaS.VsphereVm',
   provider: 'VMware',
   deliveryModel: 'IaaS',
+  // The agent refuses a VM without these; so does the Live System, before any
+  // deploy, for a caller whose types did not stop the omission.
+  validate: self => {
+    const missing = VSPHERE_VM_REQUIRED.filter(key => {
+      const value = self.parameters[key];
+      return typeof value !== 'string' || value.trim() === '';
+    });
+    if (missing.length > 0) {
+      throw new Error(
+        `Live component '${self.id}' (NetworkAndCompute.IaaS.VsphereVm) is missing ` +
+          `${missing.join(', ')}: the vSphere agent refuses a VM without ` +
+          'template, cluster, datastore and datacenter.',
+      );
+    }
+  },
 });
 /**
  * A KubeVirt virtual machine (OpenShift Virtualization). The agent refuses a
