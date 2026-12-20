@@ -169,7 +169,13 @@ describe('NetworkAndCompute domain', () => {
         environment,
         select: {
           ...fullSelect(),
-          'app-vm': VsphereVm({template: 'ubuntu-22', userData: script}),
+          'app-vm': VsphereVm({
+            template: 'ubuntu-22',
+            cluster: 'cl-1',
+            datastore: 'ds-1',
+            datacenter: 'dc-1',
+            userData: script,
+          }),
         },
       });
 

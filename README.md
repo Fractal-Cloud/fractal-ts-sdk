@@ -1188,6 +1188,8 @@ The blueprint references the **Component** in the left column; a Live System sel
 
 An offer's config keys, their types and which are required are generated from the parameter contract its agent publishes, so they are exactly the keys the agent reads. A component's neutral setters reach the agent under its own keys (`withSize` becomes `instanceType` on `Ec2Instance`), and one the selected offer's agent cannot honor (`withTags` on `AwsVpc`) is refused by `toLiveSystem` rather than sent unread; see [`docs/offer-contracts.md`](docs/offer-contracts.md). The Hetzner and VMware offers, whose agents publish no contract yet, are hand-written.
 
+`VsphereVm` takes `template`, `cluster`, `datastore` and `datacenter` (all required: the vSphere agent refuses a VM without them, and `toLiveSystem` does too), and optionally `folder` (VM folder path, the datacenter root when unset) and `userData`. The SDK has no `VsphereSubnet` offer, which is what lets the agent inherit `datacenter`, so it is required here.
+
 On OpenShift a `LoadBalancer`'s subnet is a MetalLB IP address pool: select `OpenshiftIpAddressPool` for it (`addresses`, or the Subnet's `withCidrBlock`), and an `OpenshiftService` of `serviceType: 'LoadBalancer'` takes its address from that one pool. A ClusterIP or NodePort `OpenshiftService` takes no address and declares no subnet.
 
 ### NetworkAndCompute
