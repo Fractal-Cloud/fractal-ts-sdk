@@ -9,6 +9,24 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## 3.3.0
+
+### Breaking — `VsphereVm` takes the placement the vSphere agent requires
+
+`VsphereVm`'s typed config was `{template, userData?}`. It now includes the placement the vSphere
+agent reads, and `template`, `cluster`, `datastore` and `datacenter` are required. Existing callers
+that omit any of these fields no longer compile.
+
+- **What to change when upgrading:** `VsphereVm({template})` becomes
+  `VsphereVm({template, cluster, datastore, datacenter})`; `folder` (VM folder path, the datacenter
+  root when unset) is optional.
+- `toLiveSystem` now refuses a `VsphereVm` missing `template`, `cluster`, `datastore` or
+  `datacenter` (or with a blank one), naming every missing field, before anything is deployed.
+- `datacenter` is required because the agent only inherits it from a `VsphereSubnet` dependency, an
+  offer the SDK does not have.
+- New exported type `VsphereVmConfig`. No runtime export changes, so `public_api_baseline.json` is
+  unchanged.
+
 ## 3.2.1
 
 ### Added — KaaS offers that emit `NetworkAndCompute.PaaS.Kubernetes`
