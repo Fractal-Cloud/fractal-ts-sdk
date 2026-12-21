@@ -324,7 +324,7 @@ describe('selecting an offer by delivery model', () => {
     ).toThrow(/no IaaS delivery model/);
   });
 
-  describe('an exempt offer', () => {
+  describe('AzureContainerApp, whose exemption the control plane closed', () => {
     const workload = (deliveryModel?: 'PaaS' | 'CaaS') =>
       createFractal({
         id: 'apps',
@@ -347,19 +347,23 @@ describe('selecting an offer by delivery model', () => {
       api: AzureContainerApp({resourceGroup: 'rg-cp'}),
     };
 
-    it('is accepted on the component default model, which is where the catalogue files it', () => {
-      const ls = workload()
-        .specialize()
-        .toLiveSystem({name: 'ls', environment: {id: 'test-env'}, select});
-      expect(ls.components.find(c => c.id === 'api')?.type).toBe('CustomWorkloads.PaaS.AzureContainerApp');
-    });
-
-    it('is refused once the author states another model, which would publish it where it is not listed', () => {
+    it('is refused on the component default model, as the control plane refuses it', () => {
       expect(() =>
-        workload('PaaS')
+        workload()
           .specialize()
           .toLiveSystem({name: 'ls', environment: {id: 'test-env'}, select}),
-      ).toThrow(/belongs under the CaaS CustomWorkloads\.Workload.*authored as PaaS.*Leave deliveryModel unset/);
+      ).toThrow(
+        /Offer 'CustomWorkloads\.PaaS\.AzureContainerApp' is PaaS but component 'api' \(CustomWorkloads\.Workload\) is CaaS by default\. Author the component with deliveryModel: 'PaaS'/,
+      );
+    });
+
+    it("is accepted once the author states the offer's model", () => {
+      const ls = workload('PaaS')
+        .specialize()
+        .toLiveSystem({name: 'ls', environment: {id: 'test-env'}, select});
+      expect(ls.components.find(c => c.id === 'api')?.type).toBe(
+        'CustomWorkloads.PaaS.AzureContainerApp',
+      );
     });
   });
 });

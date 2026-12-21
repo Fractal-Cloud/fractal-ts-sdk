@@ -27,10 +27,10 @@ const authorFractal = () =>
     blueprint: bp => {
       const platform = bp.add(ContainerPlatform({id: 'app-platform'}));
       const api = bp.add(
-        // The catalogue files the Container App offer under the CaaS Workload
-        // on purpose (it nests in the Container Apps Environment), so the
-        // component keeps its default model.
-        Workload({id: 'api-workload'}).dependsOn(platform),
+        // The control plane refuses a PaaS offer on a CaaS component (the
+        // exemption the SDK kept until the catalogue gap was closed is gone),
+        // so the Workload is authored with the offer's model.
+        Workload({id: 'api-workload', deliveryModel: 'PaaS'}).dependsOn(platform),
       );
       return {platform, api};
     },
@@ -93,6 +93,37 @@ describe('Azure Container Apps', () => {
     expect(api.dependencies).toContain('app-platform');
   });
 
+  it('refuses the Container App offer on a default-model Workload', () => {
+    // The control plane rejects this Live System at deploy time; the SDK now
+    // refuses it at author time, with the fix named in the message.
+    const fractal = createFractal({
+      id: 'default-model-stack',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId: {id: 'container-apps-templates'},
+      blueprint: bp => {
+        const platform = bp.add(ContainerPlatform({id: 'app-platform'}));
+        const api = bp.add(Workload({id: 'api-workload'}).dependsOn(platform));
+        return {platform, api};
+      },
+      operations: () => ({}),
+    });
+
+    expect(() =>
+      fractal.specialize().toLiveSystem({
+        name: 'acme-prod',
+        environment,
+        select: {
+          'app-platform': AzureContainerAppsEnvironment({
+            location: 'westeurope',
+          }),
+          'api-workload': AzureContainerApp({resourceGroup: 'rg-cp'}),
+        },
+      }),
+    ).toThrow(
+      /is PaaS but component 'api-workload' \(CustomWorkloads\.Workload\) is CaaS by default/,
+    );
+  });
+
   it('refuses a Container App whose platform is not a Container Apps environment', () => {
     // Aks satisfies the same Component, so this selection type-checks — exactly
     // the mistake the sample made, and the one the agent only caught mid-deploy.
@@ -111,7 +142,9 @@ describe('Azure Container Apps', () => {
       id: 'lonely-container-app',
       version: {major: 1, minor: 0, patch: 0},
       boundedContextId: {id: 'container-apps-templates'},
-      blueprint: bp => ({api: bp.add(Workload({id: 'api-workload'}))}),
+      blueprint: bp => ({
+        api: bp.add(Workload({id: 'api-workload', deliveryModel: 'PaaS'})),
+      }),
       operations: () => ({}),
     });
 
