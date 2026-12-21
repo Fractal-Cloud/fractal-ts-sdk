@@ -9,6 +9,24 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## Unreleased
+
+### Breaking — `AzureContainerApp` lost its delivery-model exemption
+
+The control plane now refuses a PaaS offer on a CaaS component (evergreen Tier 3
+run 50709793448, 2026-12-21: "Offer `CustomWorkloads.PaaS.AzureContainerApp` is a
+PaaS offer and cannot satisfy the CaaS component"), closing the catalogue gap the
+exemption covered — the 2.16.0 entry predicted "an exemption goes when its gap is
+closed". `CustomWorkloads.PaaS.AzureContainerApp` is removed from
+`DELIVERY_MODEL_EXEMPT_OFFERS`, so the strict rule applies to it like to any other
+offer: the offer's delivery model must equal the component's.
+
+- **What to change when upgrading:** author the Workload with the offer's model,
+  `Workload({id: '...', deliveryModel: 'PaaS'})`, when selecting `AzureContainerApp`.
+  A default-model (CaaS) Workload with `AzureContainerApp` selected now fails
+  `toLiveSystem` with "Author the component with deliveryModel: 'PaaS'" instead of
+  deploying a Live System the control plane rejects.
+
 ## 3.3.0
 
 ### Breaking — `VsphereVm` takes the placement the vSphere agent requires
