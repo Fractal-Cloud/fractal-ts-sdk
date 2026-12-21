@@ -230,21 +230,23 @@ export const CATALOGUE_COMPONENTS: Readonly<
  *    declare, cannot change in the SDK alone. The catalogue's Subnet, Security
  *    Group and Load Balancer exist only as IaaS.
  *  - Keycloak: the catalogue's IdentityProvider exists only as PaaS.
- *  - AzureContainerApp: a PaaS offer the catalogue files under the CaaS
- *    Workload on purpose (webbff customWorkload.ts): a Container App nests in
- *    the Container Apps Environment, which is that component's container
- *    platform, and `CustomWorkloads.PaaS.Workload` has no parent to nest it in.
- *    Its agent contract names the service `NetworkAndCompute.CaaS.AzureContainerAppWorkload`.
  *  - FractalOpenSearch: a PaaS offer (aria-agent-fractalcloud's service
  *    `Storage.PaaS.Search`), while the catalogue's Search exists only as CaaS
  *    (`Storage.CaaS.Search`).
+ *
+ * `AzureContainerApp` was exempt until the control plane closed the gap: it
+ * filed the PaaS offer under the CaaS Workload, but the control plane now
+ * refuses a PaaS offer on a CaaS component (evergreen Tier 3 run 50709793448,
+ * 2026-12-21: "Offer CustomWorkloads.PaaS.AzureContainerApp is a PaaS offer
+ * and cannot satisfy the CaaS component"). The strict rule therefore applies
+ * to it like to any other offer: author the Workload with
+ * `deliveryModel: 'PaaS'` when selecting `AzureContainerApp`.
  */
 export const DELIVERY_MODEL_EXEMPT_OFFERS: ReadonlySet<string> = new Set([
   'NetworkAndCompute.CaaS.OpenshiftSecurityGroup',
   'NetworkAndCompute.CaaS.OpenshiftIpAddressPool',
   'NetworkAndCompute.CaaS.OpenshiftService',
   'Security.CaaS.Keycloak',
-  'CustomWorkloads.PaaS.AzureContainerApp',
   'Storage.PaaS.FractalOpenSearch',
 ]);
 
