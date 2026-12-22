@@ -9,7 +9,13 @@ import type {AnyNode, LiveSystemComponent, Offer} from './core';
 import {ContainerPlatform} from './components/network_and_compute';
 import {Broker} from './components/messaging';
 import {KeyValueDbms} from './components/key_value_dbms';
-import {Aks, ArubaKaas, Eks, Gke, WiitKaas} from './offers/network_and_compute';
+import {
+  Aks,
+  ArubaKaas,
+  Eks,
+  FractalKaaS,
+  Gke,
+} from './offers/network_and_compute';
 import {FractalValkey} from './offers/fractal_cloud_storage';
 import {FractalKafka} from './offers/fractal_cloud_messaging';
 
@@ -48,7 +54,7 @@ const WIIT_CONFIG = {
 
 const kaasOffers: ReadonlyArray<[string, Offer, string]> = [
   ['ArubaKaas', ArubaKaas({}), 'Aruba'],
-  ['WiitKaas', WiitKaas(WIIT_CONFIG), 'WIIT'],
+  ['FractalKaaS', FractalKaaS(WIIT_CONFIG), 'WIIT'],
 ];
 
 describe('the KaaS offers', () => {
@@ -81,10 +87,16 @@ describe('the KaaS offers', () => {
     });
   });
 
-  it('WiitKaas sends its contract parameters', () => {
+  it('FractalKaaS sends its contract parameters', () => {
     const ls = build(
       {platform: ContainerPlatform({id: 'platform'})},
-      {platform: WiitKaas({...WIIT_CONFIG, workerCount: 5, publicApi: true})},
+      {
+        platform: FractalKaaS({
+          ...WIIT_CONFIG,
+          workerCount: 5,
+          publicApi: true,
+        }),
+      },
     );
     expect(get(ls.components, 'platform').parameters).toMatchObject({
       controlPlaneFlavor: 'cp.small',
@@ -102,7 +114,7 @@ describe('the KaaS offers', () => {
           'v1.37.1',
         ),
       },
-      {platform: WiitKaas(WIIT_CONFIG)},
+      {platform: FractalKaaS(WIIT_CONFIG)},
     );
     expect(get(ls.components, 'platform').parameters).toMatchObject({
       kubernetesVersion: 'v1.37.1',
@@ -139,18 +151,34 @@ describe('a FractalCloud offer on a cluster of another type', () => {
     ['Aks', Aks({})],
     ['Eks', Eks({region: 'eu-central-1'})],
     ['Gke', Gke({})],
-  ])('is refused on %s, and the refusal names the KaaS offers', (_n, offer) => {
-    const cluster = ContainerPlatform({id: 'platform'});
-    const refused = () =>
-      build(
-        {
-          platform: cluster,
-          service: KeyValueDbms({id: 'service'}).dependsOn(cluster),
-        },
-        {platform: offer, service: FractalValkey({})},
-      );
-    expect(refused).toThrow(`it reaches no ${KAAS} cluster`);
-    expect(refused).toThrow('ArubaKaas');
-    expect(refused).toThrow('WiitKaas');
+  ])(
+    'is refused on %s: the SDK will not silently re-place it on the designated cluster',
+    (_n, offer) => {
+      const cluster = ContainerPlatform({id: 'platform'});
+      const refused = () =>
+        build(
+          {
+            platform: cluster,
+            service: KeyValueDbms({id: 'service'}).dependsOn(cluster),
+          },
+          {platform: offer, service: FractalValkey({})},
+        );
+      expect(refused).toThrow('which its agent does not find');
+      expect(refused).toThrow(`it matches ${KAAS} exactly`);
+      expect(refused).toThrow('ArubaKaas or FractalKaaS');
+    },
+  );
+});
+
+describe('a FractalCloud offer with no cluster dependency', () => {
+  it('is accepted: the platform places it on the designated cluster of its family', () => {
+    const ls = build(
+      {service: KeyValueDbms({id: 'service'})},
+      {service: FractalValkey({})},
+    );
+    expect(get(ls.components, 'service')).toMatchObject({
+      type: 'Storage.PaaS.FractalValkey',
+      dependencies: [],
+    });
   });
 });

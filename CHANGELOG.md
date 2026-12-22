@@ -9,7 +9,89 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
-## Unreleased
+## 3.5.0
+
+### Deprecated — `WiitKaas` is renamed `FractalKaaS`
+
+The WIIT managed-Kubernetes offer is Fractal Cloud's own KaaS offering, so its
+export is renamed `WiitKaas` → `FractalKaaS`. Nothing else about the offer
+changes: same contract (`NetworkAndCompute_PaaS_Kubernetes_WIIT`), same offer
+type (`NetworkAndCompute.PaaS.Kubernetes`), same provider (`WIIT`), same config
+keys. `ArubaKaas` is unchanged.
+
+- **Nothing to change yet:** `WiitKaas` stays as a deprecated alias of
+  `FractalKaaS`, and will be removed in 4.0.0.
+- **Before 4.0.0:** rename every `WiitKaas` selection to `FractalKaaS`. The
+  config keys are identical, so it is a one-word change per call site.
+- The refusal that names the offers emitting `NetworkAndCompute.PaaS.Kubernetes`
+  now says `ArubaKaas or FractalKaaS`.
+
+### Changed — FractalCloud managed services run standalone on the platform's designated cluster
+
+The FractalCloud services listed below no longer need a Kubernetes cluster of
+yours. One that depends on no Kubernetes cluster is placed by the platform on a
+cluster designated for its family, in a namespace of its own. You do not see or
+manage that cluster.
+
+- **Accepted standalone:** the designated families — `FractalKafka`,
+  `FractalValkey`, `FractalFerretDb`, `FractalOpenSearch`, `FractalArtemis`,
+  `FractalObjectStorage`, `FractalDatalake` and their topics, queues and
+  buckets (`FractalKafkaTopic`, `FractalArtemisQueue`, `FractalArtemisTopic`,
+  `FractalObjectStorageBucket`). A service that depends on a `FractalKaaS` or
+  `ArubaKaas` cluster of its own Live System still runs there, as before.
+- **Limit — nothing can consume a standalone service yet:** cross-cluster
+  credentials are not available, so a consumer cannot reach a service on a
+  designated cluster. `toLiveSystem` refuses any link to a standalone service of
+  your Live System, or to its topics, queues and buckets. To link to one, make it
+  and its consumer depend on a `FractalKaaS` or `ArubaKaas` cluster of your own
+  Live System. As before, a link to a `FractalArtemis` broker itself is refused:
+  link to one of its queues or topics.
+- **Newly refused — a setup that did not work:** a topic, queue or bucket that
+  declares, before its parent, a dependency that leads to another `FractalKaaS`
+  or `ArubaKaas` cluster: that cluster itself, or a service that runs on it. The
+  agent would create it on that cluster, which has no such parent. Declared
+  after the parent, such a dependency is ignored, as before.
+- **Still refused:** a service that would run on a cluster of another Live System
+  (the agent refuses it too); a designated-family service wired to another
+  `ContainerPlatform` (`Eks`, `Aks`, `Gke`, `EcsCluster`,
+  `AzureContainerAppsEnvironment` or your own), referenced or not, and to no
+  `FractalKaaS` or `ArubaKaas` one — the
+  agent matches `NetworkAndCompute.PaaS.Kubernetes` exactly, and the SDK refuses
+  that wiring rather than let the platform silently place the service somewhere
+  else; a topic, queue or bucket on a cluster while its parent is on none; a
+  `FractalMlflow` whose artifact store is on no cluster; `FractalSparkPlatform`,
+  `FractalSparkCluster`, `FractalSparkJob`, `FractalUnityCatalog`,
+  `FractalUnityCatalogTable` and `FractalMlflow` standalone — those offers are
+  never placed on a designated cluster, so they still need a cluster of their
+  own Live System; a topic, queue or bucket without its parent service.
+- **No cluster internals on managed services:** no managed-service offer exposes
+  `kubeconfigSecretRef`.
+- **Agent requirement:** standalone placement needs a FractalCloud agent of
+  version 0.2 or later, with a designated cluster configured for the family.
+  Without one, a standalone service fails at deploy time with the agent's own
+  error.
+
+### Fixed — a gateway timeout answered as 403 no longer ends a wait
+
+The gateway can answer `403` when its own upstream call ran out of time, while
+the work carries on, so a wait could be abandoned although the work was still
+running. A `403` whose JSON, plain-text or HTML body says `context deadline
+exceeded` is now recognized as such a timeout. Status reads (cloud-agent
+initialization and update, Live System deploy) ask again at the poll interval
+until the existing time limit, and the error then says that the gateway timed
+out. Any other `403` still fails at once, and no request that changes something
+is repeated because of this.
+
+For cloud agents the limit is one per agent: time the first status read spends
+waiting out a gateway timeout comes off the wait, and when waiting (`'wait'`),
+the status is read at least once after `initialize` or `update` is sent. The
+Live System outputs read shares the time limit of the deploy wait, but is asked
+at least twice before a gateway timeout on it is given up on. An environment
+deploy left at the default `agentInit: 'fire-and-forget'` can now wait on the
+status read where it failed at once before, for up to `timeoutMs` (55 minutes by
+default) per agent.
+
+## 3.4.0
 
 ### Breaking — `AzureContainerApp` lost its delivery-model exemption
 

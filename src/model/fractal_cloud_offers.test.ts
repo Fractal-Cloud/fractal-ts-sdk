@@ -1,7 +1,8 @@
 /**
  * fractal_cloud_offers.test.ts — executable spec for the FractalCloud offers
- * (aria-agent-fractalcloud v0.1.0): their wire shape, the cluster and parent
- * each needs, the link settings their agent reads, and the managed-service
+ * (aria-agent-fractalcloud v0.1.0 wire shape; cluster placement per v0.2.x
+ * designated service clusters): their wire shape, the cluster and parent each
+ * needs, the link settings their agent reads, and the managed-service
  * settings they translate or refuse.
  */
 import {describe, it, expect} from 'vitest';
@@ -24,7 +25,11 @@ import {DataCatalog} from './components/data_catalog';
 import {DataCatalogTable} from './components/data_catalog_table';
 import {NetworkAndCompute_PaaS_Kubernetes_WIIT} from './offers/generated/network_and_compute';
 import {K8sWorkload} from './offers/custom_workloads';
-import {Eks} from './offers/network_and_compute';
+import {
+  AzureContainerAppsEnvironment,
+  EcsCluster,
+  Eks,
+} from './offers/network_and_compute';
 import {
   FractalFerretDb,
   FractalObjectStorage,
@@ -227,18 +232,51 @@ describe('the FractalCloud offers on the wire', () => {
 });
 
 describe('the cluster a FractalCloud service runs on', () => {
-  it('refuses a service that reaches no Kubernetes cluster', () => {
-    expect(() =>
-      build({
-        nodes: {service: KeyValueDbms({id: 'service'})},
-        select: {service: FractalValkey({})},
-      }),
-    ).toThrow(
-      "Live component 'service': it reaches no NetworkAndCompute.PaaS.Kubernetes cluster through its dependencies",
-    );
+  it('accepts a service that reaches no Kubernetes cluster: the platform places it on its designated cluster', () => {
+    const ls = build({
+      nodes: {service: KeyValueDbms({id: 'service'})},
+      select: {service: FractalValkey({})},
+    });
+    expect(component(ls.components, 'service')).toMatchObject({
+      type: 'Storage.PaaS.FractalValkey',
+      dependencies: [],
+    });
   });
 
-  it('refuses a cluster of another type: its agent finds none', () => {
+  it('accepts a topic whose Kafka reaches no cluster: both run on the designated cluster', () => {
+    const kafka = Broker({id: 'kafka'});
+    const ls = build({
+      nodes: {
+        kafka,
+        orders: MessagingEntity({id: 'orders'}).dependsOn(kafka),
+      },
+      select: {kafka: FractalKafka({}), orders: FractalKafkaTopic({})},
+    });
+    expect(component(ls.components, 'orders').dependencies).toEqual(['kafka']);
+  });
+
+  it.each([
+    [
+      'FractalSparkPlatform',
+      DistributedDataProcessing({id: 'service'}),
+      FractalSparkPlatform({}),
+    ],
+    [
+      'FractalUnityCatalog',
+      DataCatalog({id: 'service'}),
+      FractalUnityCatalog({}),
+    ],
+    ['FractalMlflow', MlExperiment({id: 'service'}), FractalMlflow({})],
+  ] as Array<[string, AnyNode, Offer]>)(
+    'refuses %s standalone: it is never placed on a designated cluster',
+    (_name, node, offer) => {
+      expect(() =>
+        build({nodes: {service: node}, select: {service: offer}}),
+      ).toThrow('it reaches no NetworkAndCompute.PaaS.Kubernetes cluster');
+    },
+  );
+
+  it('refuses a cluster of another type: the SDK will not silently re-place the service on the designated cluster', () => {
     const cluster = platform();
     expect(() =>
       build({
@@ -251,7 +289,9 @@ describe('the cluster a FractalCloud service runs on', () => {
           service: FractalValkey({}),
         },
       }),
-    ).toThrow('it reaches no NetworkAndCompute.PaaS.Kubernetes cluster');
+    ).toThrow(
+      "it reaches 'platform', a NetworkAndCompute.PaaS.AwsEks cluster, through its dependencies, which its agent does not find",
+    );
   });
 
   it('refuses a cluster of another Live System', () => {
@@ -1072,6 +1112,630 @@ describe('the managed-service settings on FractalCloud offers', () => {
       partitions: 6,
       replicas: 3,
     });
+  });
+});
+
+/** `node` depending also on `peer`, when there is one. */
+const onCluster = (node: AnyNode, peer?: AnyNode): AnyNode =>
+  peer === undefined
+    ? node
+    : (node as AnyNode & {dependsOn: (n: AnyNode) => AnyNode}).dependsOn(peer);
+
+/**
+ * A designated-family offer under test: the blueprint `nodes` (`service`, and
+ * its `parent` when it is a sub-entity), their offers and a link to `service`.
+ */
+const designatedCase = (
+  nodes: (cluster?: AnyNode) => Record<string, AnyNode>,
+  select: Record<string, Offer>,
+  link: Record<string, unknown>,
+) => ({nodes, select, link});
+
+const service = (
+  node: () => AnyNode,
+  offer: Offer,
+  link: Record<string, unknown>,
+) =>
+  designatedCase(
+    cluster => ({service: onCluster(node(), cluster)}),
+    {service: offer},
+    link,
+  );
+
+const subEntity = (
+  parentNode: () => AnyNode,
+  parentOffer: Offer,
+  node: () => AnyNode,
+  offer: Offer,
+  link: Record<string, unknown>,
+) =>
+  designatedCase(
+    cluster => {
+      const parent = onCluster(parentNode(), cluster);
+      return {parent, service: onCluster(node(), parent)};
+    },
+    {parent: parentOffer, service: offer},
+    link,
+  );
+
+const broker = () => Broker({id: 'parent'});
+const tenant = () => ObjectStorage({id: 'parent'});
+const entity = () => MessagingEntity({id: 'service'});
+const bucket = () => ObjectStorage({id: 'service'});
+
+const SUB_ENTITIES: Array<[string, ReturnType<typeof designatedCase>]> = [
+  [
+    'FractalKafkaTopic',
+    subEntity(broker, FractalKafka({}), entity, FractalKafkaTopic({}), {
+      access: 'publish',
+    }),
+  ],
+  [
+    'FractalArtemisQueue',
+    subEntity(broker, FractalArtemis({}), entity, FractalArtemisQueue({}), {
+      access: 'publish',
+    }),
+  ],
+  [
+    'FractalArtemisTopic',
+    subEntity(broker, FractalArtemis({}), entity, FractalArtemisTopic({}), {
+      access: 'subscribe',
+    }),
+  ],
+  [
+    'FractalObjectStorageBucket on a tenant',
+    subEntity(
+      tenant,
+      FractalObjectStorage({}),
+      bucket,
+      FractalObjectStorageBucket({}),
+      {access: 'read'},
+    ),
+  ],
+  [
+    'FractalObjectStorageBucket on a datalake',
+    subEntity(
+      () => Datalake({id: 'parent'}),
+      FractalDatalake({}),
+      bucket,
+      FractalObjectStorageBucket({}),
+      {access: 'read'},
+    ),
+  ],
+];
+
+const DESIGNATED: Array<[string, ReturnType<typeof designatedCase>]> = [
+  [
+    'FractalValkey',
+    service(() => KeyValueDbms({id: 'service'}), FractalValkey({}), {
+      accessMode: 'read',
+    }),
+  ],
+  [
+    'FractalFerretDb',
+    service(() => DocumentDbms({id: 'service'}), FractalFerretDb({}), {
+      accessMode: 'readWrite',
+    }),
+  ],
+  [
+    'FractalOpenSearch',
+    service(() => Search({id: 'service'}), FractalOpenSearch({}), {
+      accessMode: 'read',
+    }),
+  ],
+  [
+    'FractalKafka',
+    service(() => Broker({id: 'service'}), FractalKafka({}), {
+      access: 'publish',
+    }),
+  ],
+  [
+    'FractalArtemis',
+    service(() => Broker({id: 'service'}), FractalArtemis({}), {
+      access: 'publish',
+    }),
+  ],
+  [
+    'FractalObjectStorage',
+    service(bucket, FractalObjectStorage({}), {access: 'read'}),
+  ],
+  [
+    'FractalDatalake',
+    service(() => Datalake({id: 'service'}), FractalDatalake({}), {
+      access: 'read',
+    }),
+  ],
+  ...SUB_ENTITIES,
+];
+
+describe('a designated-family offer standalone', () => {
+  it.each(DESIGNATED)('%s is accepted', (_name, {nodes, select}) => {
+    const ls = build({nodes: nodes(), select});
+    expect(component(ls.components, 'service').provider).toBe('FractalCloud');
+  });
+});
+
+/** A `ContainerPlatform` offer of a caller's own, of a type the SDK does not ship. */
+const OwnPlatform = defineOffer<'NetworkAndCompute.ContainerPlatform', object>({
+  satisfies: 'NetworkAndCompute.ContainerPlatform',
+  offerType: 'NetworkAndCompute.PaaS.AcmePlatform',
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+});
+
+describe('a designated-family service wired to another ContainerPlatform', () => {
+  const otherLiveSystem = {
+    liveSystemId: 'Personal/owner-1/platform-team/platform',
+    componentId: 'platform',
+  };
+
+  it.each([
+    ['an ECS cluster', EcsCluster({}), 'PaaS.ECS'],
+    [
+      'a Container Apps environment',
+      AzureContainerAppsEnvironment({location: 'westeurope'}),
+      'PaaS.AzureContainerAppsEnvironment',
+    ],
+    [
+      'an EKS cluster of another Live System',
+      referenceTo(Eks, otherLiveSystem),
+      'PaaS.AwsEks',
+    ],
+    [
+      'an ECS cluster of another Live System',
+      referenceTo(EcsCluster, otherLiveSystem),
+      'PaaS.ECS',
+    ],
+    ["a caller's own platform", OwnPlatform({}), 'PaaS.AcmePlatform'],
+  ] as Array<[string, Offer, string]>)('refuses %s', (_name, offer, type) => {
+    const cluster = platform();
+    expect(() =>
+      build({
+        nodes: {
+          platform: cluster,
+          service: KeyValueDbms({id: 'service'}).dependsOn(cluster),
+        },
+        select: {platform: offer, service: FractalValkey({})},
+      }),
+    ).toThrow(
+      `Live component 'service': it reaches 'platform', a NetworkAndCompute.${type} cluster`,
+    );
+  });
+
+  describe.each([
+    ['an ECS cluster', EcsCluster({})],
+    [
+      'a Container Apps environment',
+      AzureContainerAppsEnvironment({location: 'westeurope'}),
+    ],
+    ['an EKS cluster', Eks({region: 'eu-central-1'})],
+    [
+      'an EKS cluster of another Live System',
+      referenceTo(Eks, otherLiveSystem),
+    ],
+  ] as Array<[string, Offer]>)(
+    'beside a FractalKaaS cluster, %s',
+    (_, offer) => {
+      it.each(['after', 'before'])(
+        'is ignored, as the agent ignores it, declared %s it',
+        order => {
+          const cluster = platform();
+          const other = ContainerPlatform({id: 'other'});
+          const [first, second] =
+            order === 'after' ? [cluster, other] : [other, cluster];
+          const ls = build({
+            nodes: {
+              platform: cluster,
+              other,
+              service: onCluster(
+                onCluster(KeyValueDbms({id: 'service'}), first),
+                second,
+              ),
+            },
+            select: {
+              platform: Kaas(KAAS_CONFIG),
+              other: offer,
+              service: FractalValkey({}),
+            },
+          });
+          expect(component(ls.components, 'service').dependencies).toEqual([
+            first.state.id,
+            second.state.id,
+          ]);
+        },
+      );
+    },
+  );
+});
+
+describe('a link to a service on a designated cluster', () => {
+  // Buckets are linked from Spark jobs, below; a link to an Artemis broker is
+  // refused whatever cluster it runs on.
+  it.each(
+    DESIGNATED.filter(
+      ([name]) => !name.includes('Bucket') && name !== 'FractalArtemis',
+    ),
+  )('is refused for %s', (_name, {nodes, select, link}) => {
+    const cluster = platform();
+    expect(() =>
+      build({
+        nodes: {
+          ...nodes(),
+          platform: cluster,
+          app: Workload({id: 'app'})
+            .withImage('registry/app:1.0.0')
+            .dependsOn(cluster),
+        },
+        select: {
+          ...select,
+          platform: Kaas(KAAS_CONFIG),
+          app: K8sWorkload({}),
+        },
+        links: [['app', 'service', link]],
+      }),
+    ).toThrow(
+      "Live component 'service': the link from 'app' is refused: it depends on no cluster, so it runs on a designated cluster, and cross-cluster credentials are not available yet",
+    );
+  });
+
+  it.each([
+    ['a tenant', ObjectStorage({id: 'parent'}), FractalObjectStorage({})],
+    ['a datalake', Datalake({id: 'parent'}), FractalDatalake({})],
+  ] as Array<[string, AnyNode, Offer]>)(
+    'is refused for a bucket on %s',
+    (_name, parent, parentOffer) => {
+      const cluster = platform();
+      const spark = DistributedDataProcessing({id: 'spark'}).dependsOn(cluster);
+      const executors = ComputeCluster({id: 'executors'}).dependsOn(spark);
+      expect(() =>
+        build({
+          nodes: {
+            platform: cluster,
+            parent,
+            orders: ObjectStorage({id: 'orders'}).dependsOn(parent as never),
+            spark,
+            executors,
+            nightly: DataProcessingJob({id: 'nightly'}).dependsOn(executors),
+          },
+          select: {
+            platform: Kaas(KAAS_CONFIG),
+            parent: parentOffer,
+            orders: FractalObjectStorageBucket({}),
+            spark: FractalSparkPlatform({}),
+            executors: FractalSparkCluster({}),
+            nightly: FractalSparkJob({
+              jarUri: 's3://jobs/etl.jar',
+              mainClass: 'com.acme.Etl',
+            }),
+          },
+          links: [['nightly', 'orders', {access: 'read'}]],
+        }),
+      ).toThrow(
+        "Live component 'orders': the link from 'nightly' is refused: it depends on no cluster",
+      );
+    },
+  );
+});
+
+describe('a sub-entity wired to another cluster than its parent', () => {
+  const APART =
+    "and it is wired to another one than 'parent' is: remove the dependency that leads to it";
+
+  /** `case_` with its parent on `parentCluster`, and the sub-entity also wired by `wire`. */
+  const wired = (
+    {nodes, select}: ReturnType<typeof designatedCase>,
+    parentCluster: AnyNode | undefined,
+    peer: AnyNode,
+    clusters: Record<string, AnyNode>,
+  ) => {
+    const made = nodes(parentCluster);
+    return build({
+      nodes: {
+        ...clusters,
+        parent: made.parent,
+        service: onCluster(made.service, peer),
+      },
+      select: {
+        ...select,
+        ...Object.fromEntries(
+          Object.keys(clusters).map(id => [id, Kaas(KAAS_CONFIG)]),
+        ),
+      },
+    });
+  };
+
+  /**
+   * Like `wired`, with the parent on `platform` and the sub-entity declaring
+   * `peer`, selected with `offer`, before its parent.
+   */
+  const wiredFirst = (
+    name: string,
+    {select}: ReturnType<typeof designatedCase>,
+    offer: Offer,
+  ) => {
+    const cluster = platform();
+    const peer = ContainerPlatform({id: 'second'});
+    const parentNode = name.includes('datalake')
+      ? Datalake({id: 'parent'})
+      : name.includes('Bucket')
+        ? tenant()
+        : broker();
+    const parent = onCluster(parentNode, cluster);
+    const node = name.includes('Bucket') ? bucket() : entity();
+    return build({
+      nodes: {
+        platform: cluster,
+        second: peer,
+        parent,
+        service: onCluster(onCluster(node, peer), parent),
+      },
+      select: {...select, platform: Kaas(KAAS_CONFIG), second: offer},
+    });
+  };
+
+  const otherLiveSystemsCluster = referenceTo(Kaas, {
+    liveSystemId: 'Personal/owner-1/platform-team/platform',
+    componentId: 'second',
+  } as never) as Offer;
+
+  it.each(SUB_ENTITIES)(
+    'refuses %s on a cluster when its parent has none',
+    (_name, designated) => {
+      const cluster = platform();
+      expect(() =>
+        wired(designated, undefined, cluster, {platform: cluster}),
+      ).toThrow(APART);
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    "accepts %s wired to a second cluster after its parent's: the agent follows the parent",
+    (_name, designated) => {
+      const cluster = platform();
+      const second = ContainerPlatform({id: 'second'});
+      const ls = wired(designated, cluster, second, {
+        platform: cluster,
+        second,
+      });
+      expect(component(ls.components, 'service').dependencies).toEqual([
+        'parent',
+        'second',
+      ]);
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    'refuses %s wired to a second cluster before its parent',
+    (name, designated) => {
+      expect(() => wiredFirst(name, designated, Kaas(KAAS_CONFIG))).toThrow(
+        APART,
+      );
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    'accepts %s naming a cluster of another Live System after its parent',
+    (_name, {nodes, select}) => {
+      const cluster = platform();
+      const second = ContainerPlatform({id: 'second'});
+      const made = nodes(cluster);
+      const ls = build({
+        nodes: {
+          platform: cluster,
+          second,
+          parent: made.parent,
+          service: onCluster(made.service, second),
+        },
+        select: {
+          ...select,
+          platform: Kaas(KAAS_CONFIG),
+          second: otherLiveSystemsCluster,
+        },
+      });
+      expect(component(ls.components, 'service').dependencies).toContain(
+        'second',
+      );
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    'refuses %s naming a cluster of another Live System before its parent',
+    (name, designated) => {
+      expect(() =>
+        wiredFirst(name, designated, otherLiveSystemsCluster),
+      ).toThrow("it runs on 'second', a cluster of another Live System");
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    'accepts %s naming an ECS cluster, before or after its parent',
+    (name, designated) => {
+      const cluster = platform();
+      const ecs = ContainerPlatform({id: 'second'});
+      const made = designated.nodes(cluster);
+      const after = build({
+        nodes: {
+          platform: cluster,
+          second: ecs,
+          parent: made.parent,
+          service: onCluster(made.service, ecs),
+        },
+        select: {
+          ...designated.select,
+          platform: Kaas(KAAS_CONFIG),
+          second: EcsCluster({}),
+        },
+      });
+      expect(component(after.components, 'service').dependencies).toEqual([
+        'parent',
+        'second',
+      ]);
+      const before = wiredFirst(name, designated, EcsCluster({}));
+      expect(component(before.components, 'service').dependencies).toEqual([
+        'second',
+        'parent',
+      ]);
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    "accepts %s that also names its parent's cluster",
+    (_name, designated) => {
+      const cluster = platform();
+      const ls = wired(designated, cluster, cluster, {platform: cluster});
+      expect(component(ls.components, 'service').dependencies).toContain(
+        'platform',
+      );
+    },
+  );
+
+  it.each(SUB_ENTITIES)(
+    'accepts %s naming the second of two clusters its parent is on, after the parent',
+    (_name, {nodes, select}) => {
+      const cluster = platform();
+      const second = ContainerPlatform({id: 'second'});
+      const made = nodes(cluster);
+      const parent = onCluster(made.parent, second);
+      const ls = build({
+        nodes: {
+          platform: cluster,
+          second,
+          parent,
+          service: onCluster(made.service, second),
+        },
+        select: {
+          ...select,
+          platform: Kaas(KAAS_CONFIG),
+          second: Kaas(KAAS_CONFIG),
+        },
+      });
+      expect(component(ls.components, 'parent').dependencies).toEqual([
+        'platform',
+        'second',
+      ]);
+      expect(component(ls.components, 'service').dependencies).toEqual([
+        'parent',
+        'second',
+      ]);
+    },
+  );
+
+  it('refuses a topic that reaches another cluster through a service before its parent', () => {
+    const cluster = platform();
+    const second = ContainerPlatform({id: 'second'});
+    const cache = onCluster(KeyValueDbms({id: 'cache'}), second);
+    const parent = onCluster(broker(), cluster);
+    expect(() =>
+      build({
+        nodes: {
+          platform: cluster,
+          second,
+          cache,
+          parent,
+          service: onCluster(onCluster(entity(), cache), parent),
+        },
+        select: {
+          platform: Kaas(KAAS_CONFIG),
+          second: Kaas(KAAS_CONFIG),
+          cache: FractalValkey({}),
+          parent: FractalKafka({}),
+          service: FractalKafkaTopic({}),
+        },
+      }),
+    ).toThrow(APART);
+  });
+
+  it('says which cluster a sub-entity belongs on', () => {
+    const cluster = platform();
+    const [, topic] = SUB_ENTITIES[0];
+    expect(() => wired(topic, undefined, cluster, {platform: cluster})).toThrow(
+      "Live component 'service': a topic runs on the cluster of its Kafka cluster, and it is wired to another one than 'parent' is",
+    );
+  });
+});
+
+describe('the artifact store a FractalMlflow depends on', () => {
+  const parent = () => ObjectStorage({id: 'parent'});
+
+  /** A FractalMlflow on its own cluster, depending on `store`. */
+  const mlflow = (
+    store: AnyNode,
+    stores: Record<string, AnyNode>,
+    select: Record<string, Offer>,
+    cluster = platform(),
+  ) =>
+    build({
+      nodes: {
+        platform: cluster,
+        ...stores,
+        experiment: MlExperiment({id: 'experiment'})
+          .dependsOn(cluster)
+          .dependsOn(store as never),
+      },
+      select: {
+        ...select,
+        platform: Kaas(KAAS_CONFIG),
+        experiment: FractalMlflow({}),
+      },
+    });
+
+  const refusal = (id: string) =>
+    `Live component 'experiment': it depends on '${id}', a store that depends on no cluster`;
+
+  it.each([
+    ['a tenant', parent(), FractalObjectStorage({})],
+    ['a datalake', Datalake({id: 'parent'}), FractalDatalake({})],
+  ] as Array<[string, AnyNode, Offer]>)(
+    'is refused when it is %s with no cluster',
+    (_name, store, offer) => {
+      expect(() => mlflow(store, {parent: store}, {parent: offer})).toThrow(
+        refusal('parent'),
+      );
+    },
+  );
+
+  it('is refused when it is a bucket of a tenant with no cluster', () => {
+    const tenantNode = parent();
+    const raw = ObjectStorage({id: 'raw'}).dependsOn(tenantNode);
+    expect(() =>
+      mlflow(
+        raw,
+        {parent: tenantNode, raw},
+        {
+          parent: FractalObjectStorage({}),
+          raw: FractalObjectStorageBucket({}),
+        },
+      ),
+    ).toThrow(refusal('raw'));
+  });
+
+  it('is accepted on a cluster', () => {
+    const cluster = platform();
+    const store = parent().dependsOn(cluster);
+    expect(() =>
+      mlflow(
+        store,
+        {parent: store},
+        {parent: FractalObjectStorage({})},
+        cluster,
+      ),
+    ).not.toThrow();
+  });
+
+  it('is accepted when it is of another Live System: where it runs is not known', () => {
+    const store = parent();
+    expect(() =>
+      mlflow(
+        store,
+        {parent: store},
+        {
+          parent: referenceTo(FractalObjectStorage, {
+            liveSystemId: 'Personal/owner-1/data-team/lake',
+            componentId: 'parent',
+          } as never) as Offer,
+        },
+      ),
+    ).not.toThrow();
   });
 });
 

@@ -1204,10 +1204,23 @@ On OpenShift a `LoadBalancer`'s subnet is a MetalLB IP address pool: select `Ope
 | `LoadBalancer` | `AwsLb` | `AzureLb` | `GcpGlb` | — | — | — | `OpenshiftService` |
 
 Two more `ContainerPlatform` offers are managed Kubernetes (KaaS) of providers that are not columns above:
-`ArubaKaas` (Aruba) and `WiitKaas` (WIIT, Talos on OpenStack). Both emit `NetworkAndCompute.PaaS.Kubernetes`.
-Only they can host the Fractal Cloud managed services (`FractalValkey`, `FractalKafka`, ...): that agent finds its
-cluster by that exact type and reads the kubeconfig only the Aruba and WIIT agents publish, so a service on `Eks`,
-`Aks` or `Gke` is refused.
+`ArubaKaas` (Aruba) and `FractalKaaS` (Fractal KaaS on WIIT, Talos on OpenStack). Both emit `NetworkAndCompute.PaaS.Kubernetes`.
+A Fractal Cloud managed service (`FractalValkey`, `FractalKafka`, ...) runs on such a cluster of its own Live System when it
+depends on one — that agent finds it by that exact type and reads the kubeconfig only the Aruba and WIIT agents publish.
+With no cluster dependency, the platform places the service on its family's designated cluster (aria-agent-fractalcloud
+v0.2.x, `FRACTALCLOUD_SERVICE_CLUSTERS`; the Kafka, Valkey, FerretDB, OpenSearch, Artemis and MinIO families), in a
+namespace of its own, invisible to the customer. Spark, Unity Catalog and Mlflow are never designated and always need
+their own cluster. A designated-family service wired to another `ContainerPlatform` (`Eks`, `Aks`, `Gke`,
+`EcsCluster`, `AzureContainerAppsEnvironment`, referenced or not) and to no `ArubaKaas` or `FractalKaaS` cluster is
+refused: the SDK will not let the platform silently place it somewhere else than it was wired. A topic, queue or bucket
+runs on its parent's cluster, so one the agent would place elsewhere is refused. A `FractalMlflow` cannot use an artifact
+store that depends on no cluster.
+
+**Limit:** cross-cluster credentials are not available yet, so nothing can consume a service on a designated cluster.
+A link to a service that depends on no cluster (or to its topics, queues and buckets) is refused. To link to a service,
+make it and its consumer depend on a `FractalKaaS` or `ArubaKaas` cluster of your own Live System.
+
+`WiitKaas` is a deprecated alias of `FractalKaaS`, removed in 4.0.0.
 
 ### CustomWorkloads
 

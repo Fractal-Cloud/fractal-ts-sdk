@@ -100,6 +100,10 @@ export const pathSegment = segment;
 export const sleep = (ms: number): Promise<void> =>
   new Promise(resolve => setTimeout(resolve, ms));
 
+/** `sleep` for one poll interval, cut short so as not to pass `deadline`. */
+export const sleepWithin = (ms: number, deadline: number): Promise<void> =>
+  sleep(Math.max(0, Math.min(ms, deadline - Date.now())));
+
 export const elapsedSec = (startMs: number): string =>
   `${Math.round((Date.now() - startMs) / 1000)}s`;
 

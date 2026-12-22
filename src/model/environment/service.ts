@@ -22,10 +22,11 @@
 import {withRetryLogging} from '../retry';
 import superagent from 'superagent';
 import {collectSecrets, redactSecrets, send} from '../api-error';
+import {readThroughGatewayTimeouts} from '../gateway_timeout';
 import {
   apiUrl,
   authHeaders,
-  sleep,
+  sleepWithin,
   elapsedSec,
   log,
   pathSegment,
@@ -922,7 +923,25 @@ const initializeAgent = async (
   // unless the caller demanded a re-initialization, which overrides the stored
   // status entirely (`reinitializeAgents`; a `Completed` run does not prove the
   // agent still exists).
-  const current = await fetchInitializationStatus(env, provider, cfg);
+  const readStatus = (deadline: number, onGatewayTimeout?: () => void) =>
+    readThroughGatewayTimeouts(
+      () => fetchInitializationStatus(env, provider, cfg),
+      {
+        what: `${provider} cloud-agent initialization`,
+        deadline,
+        intervalMs: opts.pollIntervalMs,
+        quiet: opts.quiet,
+        logFields: {env: envId, provider},
+        onGatewayTimeout,
+      },
+    );
+  // One time limit per agent: what this read spends waiting out a gateway
+  // timeout comes off the wait below. A slow answer on its own does not.
+  let timedOutAt: number | undefined;
+  const current = await readStatus(Date.now() + opts.timeoutMs, () => {
+    timedOutAt ??= Date.now();
+  });
+  const waitedMs = timedOutAt === undefined ? 0 : Date.now() - timedOutAt;
   const needsStart =
     opts.reinitializeAgents ||
     current === null ||
@@ -998,12 +1017,13 @@ const initializeAgent = async (
   }
 
   const startMs = Date.now();
-  const deadline = startMs + opts.timeoutMs;
+  const deadline = startMs + opts.timeoutMs - waitedMs;
   let round = 0;
   let staleRun = forcedOver;
-  while (Date.now() < deadline) {
+  // Read at least once, however little of the limit is left.
+  while (round === 0 || Date.now() < deadline) {
     round++;
-    const run = await fetchInitializationStatus(env, provider, cfg);
+    const run = await readStatus(deadline);
     if (
       run !== null &&
       staleRun !== null &&
@@ -1021,7 +1041,7 @@ const initializeAgent = async (
           elapsed: elapsedSec(startMs),
         },
       );
-      await sleep(opts.pollIntervalMs);
+      await sleepWithin(opts.pollIntervalMs, deadline);
       continue;
     }
     staleRun = null;
@@ -1066,7 +1086,7 @@ const initializeAgent = async (
           });
       }
     }
-    await sleep(opts.pollIntervalMs);
+    await sleepWithin(opts.pollIntervalMs, deadline);
   }
   log(opts.quiet, 'ERROR', 'Cloud-agent initialization timed out', {
     env: envId,

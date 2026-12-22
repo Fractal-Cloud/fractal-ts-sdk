@@ -4,8 +4,13 @@
  * Artemis, with their topics and queues.
  *
  * Each broker runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own
- * Live System, which it depends on; each topic or queue depends on exactly one
- * broker of its own Live System. Both brokers are highly available over zones,
+ * Live System when it depends on one, and otherwise on its family's designated
+ * cluster, placed by the platform (aria-agent-fractalcloud v0.2.x,
+ * `FRACTALCLOUD_SERVICE_CLUSTERS`) in a namespace of its own, invisible to the
+ * customer (see `refuseUnusableCluster`); each topic or queue depends on
+ * exactly one broker of its own Live System and runs in its broker's namespace.
+ * Both families are designated: standalone is accepted. Both brokers are
+ * highly available over zones,
  * and **neither is backed up**; Artemis is upgraded in a maintenance window,
  * Kafka is not (aria-agent-fractalcloud v0.1.0, README "Managed profile").
  *
@@ -25,8 +30,8 @@ import {
 import {toContractKey, unsupported, unsupportedUnless} from './neutral_rules';
 import {
   managedProfile,
-  refuseUnlessOneParent,
-  refuseWithoutOwnCluster,
+  refuseUnlessPlacedWithParent,
+  refuseUnusableCluster,
 } from './fractal_cloud_rules';
 import {artemisBrokerLink, artemisDestinationLink} from './fractal_cloud_links';
 
@@ -58,7 +63,7 @@ export const FractalKafka = defineOffer<
     ...managedProfile({ha: true, backups: false, maintenance: false}),
     ...BROKER_RULES,
   },
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 /**
@@ -80,7 +85,7 @@ export const FractalArtemis = defineOffer<
   },
   incomingLinks: (settings, {from, target}) =>
     artemisBrokerLink(settings, from, target),
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 // ── Messaging.MessagingEntity ────────────────────────────────────────────────
@@ -107,12 +112,9 @@ export const FractalKafkaTopic = defineOffer<
       'the agent sets no retention on a topic',
     ),
   },
-  validate: (self, all) => {
-    refuseUnlessOneParent('topic', 'Kafka cluster', [
-      Messaging_PaaS_FractalKafka.offerType,
-    ])(self, all);
-    refuseWithoutOwnCluster(self, all);
-  },
+  validate: refuseUnlessPlacedWithParent('topic', 'Kafka cluster', [
+    Messaging_PaaS_FractalKafka.offerType,
+  ]),
 });
 
 const ARTEMIS_DESTINATION_RULES = {
@@ -138,12 +140,9 @@ export const FractalArtemisQueue = defineOffer<
   neutral: ARTEMIS_DESTINATION_RULES,
   incomingLinks: (settings, {from, target}) =>
     artemisDestinationLink(settings, from, target),
-  validate: (self, all) => {
-    refuseUnlessOneParent('queue', 'Artemis broker', [
-      Messaging_PaaS_FractalArtemis.offerType,
-    ])(self, all);
-    refuseWithoutOwnCluster(self, all);
-  },
+  validate: refuseUnlessPlacedWithParent('queue', 'Artemis broker', [
+    Messaging_PaaS_FractalArtemis.offerType,
+  ]),
 });
 
 /**
@@ -161,10 +160,7 @@ export const FractalArtemisTopic = defineOffer<
   neutral: ARTEMIS_DESTINATION_RULES,
   incomingLinks: (settings, {from, target}) =>
     artemisDestinationLink(settings, from, target),
-  validate: (self, all) => {
-    refuseUnlessOneParent('topic', 'Artemis broker', [
-      Messaging_PaaS_FractalArtemis.offerType,
-    ])(self, all);
-    refuseWithoutOwnCluster(self, all);
-  },
+  validate: refuseUnlessPlacedWithParent('topic', 'Artemis broker', [
+    Messaging_PaaS_FractalArtemis.offerType,
+  ]),
 });
