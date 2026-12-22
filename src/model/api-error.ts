@@ -337,6 +337,20 @@ export class FractalApiError extends Error {
   }
 }
 
+/** What an upstream call that ran out of time says in the gateway's answer. */
+const UPSTREAM_TIMEOUT = /context deadline exceeded/i;
+
+/** Errors recognized at the boundary as a gateway timeout; see `isGatewayTimeout`. */
+const gatewayTimeouts = new WeakSet<FractalApiError>();
+
+/**
+ * Whether a failed call is a gateway timeout dressed as a 403: the status says
+ * forbidden, but the answer says an upstream call ran out of time. Only a status
+ * read may treat it as transient.
+ */
+export const isGatewayTimeout = (err: unknown): err is FractalApiError =>
+  err instanceof FractalApiError && gatewayTimeouts.has(err);
+
 /** The parts of a superagent error this module reads. */
 type HttpErrorish = {
   status?: unknown;
@@ -458,7 +472,7 @@ export const sanitizeApiError = (
   // `status` is the only stored field that is not a string; a number cannot carry
   // a credential, and `name` is a literal. `stack` is derived from `message` at
   // construction, so it inherits the scrubbed text.
-  return new FractalApiError(
+  const error = new FractalApiError(
     scrub(detail.length > 0 ? `${rawMessage} (${detail})` : rawMessage)!,
     {
       status,
@@ -468,6 +482,17 @@ export const sanitizeApiError = (
       responseBody: scrub(responseBody),
     },
   );
+  // Looked for here, where both are still at hand: a `text/plain` answer leaves
+  // `body` empty, so `responseBody` does not carry its words.
+  if (
+    status === 403 &&
+    [asString(e.response?.text), responseBody].some(
+      answer => answer !== undefined && UPSTREAM_TIMEOUT.test(answer),
+    )
+  ) {
+    gatewayTimeouts.add(error);
+  }
+  return error;
 };
 
 /**

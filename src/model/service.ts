@@ -31,7 +31,16 @@ import {
   log,
 } from './http';
 import type {ApiConfig} from './http';
-import {FractalApiError, sanitizeApiError, send} from './api-error';
+import {
+  FractalApiError,
+  isGatewayTimeout,
+  sanitizeApiError,
+  send,
+} from './api-error';
+import {
+  gatewayTimeoutError,
+  readThroughGatewayTimeouts,
+} from './gateway_timeout';
 import type {ParameterValidationResult} from './validation/parameter_validation_result';
 import {LiveSystemValidationError} from './validation/live_system_validation_error';
 import {LiveSystemStructureError} from './validation/live_system_structure_error';
@@ -420,22 +429,35 @@ const pollUntilActive = async (
   cfg: ApiConfig,
   opts: DeployOptions,
   startMs: number,
-): Promise<void> => {
+): Promise<number> => {
   const quiet = opts.quiet ?? false;
   const interval = opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS;
   const deadline = Date.now() + (opts.timeoutMs ?? DEFAULT_TIMEOUT_MS);
   const id = liveSystemId(ls);
   let round = 0;
+  // Set while the latest status read was a gateway timeout.
+  let gatewayTimeout: FractalApiError | undefined;
+  let gatewayTimeouts = 0;
   while (Date.now() < deadline) {
     await sleep(interval);
     round++;
     let status: string;
     try {
       status = await getStatus(id, cfg);
+      gatewayTimeout = undefined;
+      gatewayTimeouts = 0;
     } catch (err) {
       const code = (err as {status?: number}).status;
-      // 4xx will not self-heal (auth/not-found/etc.) — fail fast.
-      if (code !== undefined && code >= 400 && code < 500) {
+      gatewayTimeout = isGatewayTimeout(err) ? err : undefined;
+      gatewayTimeouts = gatewayTimeout === undefined ? 0 : gatewayTimeouts + 1;
+      // 4xx will not self-heal (auth/not-found/etc.) — fail fast. A gateway
+      // timeout that arrives as 403 is the exception.
+      if (
+        gatewayTimeout === undefined &&
+        code !== undefined &&
+        code >= 400 &&
+        code < 500
+      ) {
         log(quiet, 'ERROR', 'Fatal error polling Live System status', {
           system: id,
           round,
@@ -443,7 +465,8 @@ const pollUntilActive = async (
         });
         throw err;
       }
-      // Transient (network error / 5xx) — log and retry on the next interval.
+      // Transient (network error / 5xx / gateway timeout) — log and retry on the
+      // next interval.
       log(quiet, 'WARN', 'Transient error polling status, retrying', {
         system: id,
         round,
@@ -452,7 +475,7 @@ const pollUntilActive = async (
       continue;
     }
     if (status === 'Active') {
-      return;
+      return deadline;
     }
     if (TERMINAL_FAILURE_STATUSES.includes(status)) {
       log(quiet, 'ERROR', 'Live System deployment failed', {
@@ -474,6 +497,13 @@ const pollUntilActive = async (
     elapsed: elapsedSec(startMs),
     timeoutMs: opts.timeoutMs ?? DEFAULT_TIMEOUT_MS,
   });
+  if (gatewayTimeout !== undefined) {
+    throw gatewayTimeoutError(
+      'Live system deployment',
+      gatewayTimeout,
+      gatewayTimeouts,
+    );
+  }
   throw new Error('Live system deployment timed out');
 };
 
@@ -513,12 +543,19 @@ export async function deployLiveSystem(
   if (opts.mode === 'fire-and-forget') {
     return undefined;
   }
-  await pollUntilActive(ls, cfg, opts, startMs);
+  const deadline = await pollUntilActive(ls, cfg, opts, startMs);
   log(quiet, 'INFO', 'Live System Active', {
     system: liveSystemId(ls),
     elapsed: elapsedSec(startMs),
   });
-  return liveSystemOutputs(ls, cfg);
+  return readThroughGatewayTimeouts(() => liveSystemOutputs(ls, cfg), {
+    what: 'Reading the Live System outputs',
+    deadline,
+    retryAtLeastOnce: true,
+    intervalMs: opts.pollIntervalMs ?? DEFAULT_POLL_INTERVAL_MS,
+    quiet,
+    logFields: {system: liveSystemId(ls)},
+  });
 }
 
 /**

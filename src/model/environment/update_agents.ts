@@ -14,11 +14,12 @@
 import {withRetryLogging} from '../retry';
 import superagent from 'superagent';
 import {collectSecrets, redactSecrets, send} from '../api-error';
+import {readThroughGatewayTimeouts} from '../gateway_timeout';
 import {
   authHeaders,
   elapsedSec,
   log,
-  sleep,
+  sleepWithin,
   type ApiConfig,
   type LabeledSecret,
 } from '../http';
@@ -104,12 +105,18 @@ const awaitUpdate = async (
   agent: CloudAgent,
   cfg: ApiConfig,
   before: InitializationRun,
-  opts: {quiet: boolean; pollIntervalMs: number; timeoutMs: number},
+  opts: {
+    quiet: boolean;
+    pollIntervalMs: number;
+    timeoutMs: number;
+    /** Time the snapshot spent waiting out gateway timeouts, out of `timeoutMs`. */
+    spentMs: number;
+  },
 ): Promise<void> => {
   const envId = formatEnvironmentId(env.id);
   const provider = agent.provider;
   const startMs = Date.now();
-  const deadline = startMs + opts.timeoutMs;
+  const deadline = startMs + opts.timeoutMs - opts.spentMs;
   let round = 0;
   // An update APPENDS its steps to the agent's existing run, which is usually
   // Completed. Until a read shows those steps, the run is the one the update was
@@ -117,9 +124,19 @@ const awaitUpdate = async (
   // with more steps (or a higher step order) than the snapshot is judged. Any
   // other difference (a timestamp, a retried step) is not proof of the update.
   let pickedUp = false;
-  while (Date.now() < deadline) {
+  // Read at least once, however little of the limit is left.
+  while (round === 0 || Date.now() < deadline) {
     round++;
-    const run = await fetchInitializationStatus(env, provider, cfg);
+    const run = await readThroughGatewayTimeouts(
+      () => fetchInitializationStatus(env, provider, cfg),
+      {
+        what: `${provider} cloud-agent update`,
+        deadline,
+        intervalMs: opts.pollIntervalMs,
+        quiet: opts.quiet,
+        logFields: {env: envId, provider},
+      },
+    );
     if (run === null) {
       log(opts.quiet, 'CHECK', 'Initialization run not found', {
         env: envId,
@@ -127,7 +144,7 @@ const awaitUpdate = async (
         round,
         elapsed: elapsedSec(startMs),
       });
-      await sleep(opts.pollIntervalMs);
+      await sleepWithin(opts.pollIntervalMs, deadline);
       continue;
     }
     pickedUp = pickedUp || hasUpdateSteps(run, before);
@@ -139,7 +156,7 @@ const awaitUpdate = async (
         status: run.status,
         elapsed: elapsedSec(startMs),
       });
-      await sleep(opts.pollIntervalMs);
+      await sleepWithin(opts.pollIntervalMs, deadline);
       continue;
     }
     logSteps(opts.quiet, envId, provider, run);
@@ -179,7 +196,7 @@ const awaitUpdate = async (
       status: run.status,
       elapsed: elapsedSec(startMs),
     });
-    await sleep(opts.pollIntervalMs);
+    await sleepWithin(opts.pollIntervalMs, deadline);
   }
   log(opts.quiet, 'ERROR', 'Cloud-agent update timed out', {
     env: envId,
@@ -333,8 +350,23 @@ export async function updateEnvironmentAgents(
     // between the read and the update can pass for the update's own progress.
     // Only minting a federated token comes after it.
     let before: InitializationRun | null = null;
+    let snapshotWaitedMs = 0;
     if (mode === 'wait') {
-      before = await fetchInitializationStatus(env, provider, scopedCfg);
+      let timedOutAt: number | undefined;
+      before = await readThroughGatewayTimeouts(
+        () => fetchInitializationStatus(env, provider, scopedCfg),
+        {
+          what: `${provider} cloud-agent update`,
+          deadline: Date.now() + timeoutMs,
+          intervalMs: pollIntervalMs,
+          quiet,
+          logFields: {env: envId, provider},
+          onGatewayTimeout: () => {
+            timedOutAt ??= Date.now();
+          },
+        },
+      );
+      snapshotWaitedMs = timedOutAt === undefined ? 0 : Date.now() - timedOutAt;
       if (before === null) {
         throw new Error(
           `The ${provider} cloud agent of environment '${envId}' has no initialization run to ` +
@@ -380,6 +412,7 @@ export async function updateEnvironmentAgents(
         quiet,
         pollIntervalMs,
         timeoutMs,
+        spentMs: snapshotWaitedMs,
       });
     }
   }
