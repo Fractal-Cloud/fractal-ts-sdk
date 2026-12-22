@@ -35,6 +35,42 @@ changes as minors before (2.6.0, 3.3.0, 3.4.0) with the reasoning recorded
 here — the tag decides, as it always does. Recommended: **4.0.0**, since
 nothing keeps the old name compiling.
 
+### Changed — FractalCloud managed services run standalone on the platform's designated cluster
+
+A FractalCloud managed service no longer needs a wired Kubernetes cluster.
+Per the operator rule (2026-12-22), Fractal PaaS offers are in-place PaaS
+replacements whose underlying Talos/K8s is not visible to the customer, so the
+no-cluster refusal no longer blocks standalone use — placement happens
+internally. This matches aria-agent-fractalcloud v0.2.x "Designated service
+clusters" (`FRACTALCLOUD_SERVICE_CLUSTERS`): a component of a designated family
+that depends on no Kubernetes cluster runs on its family's designated cluster,
+in a namespace of its own.
+
+- **Accepted standalone:** the designated families — `FractalKafka`,
+  `FractalValkey`, `FractalFerretDb`, `FractalOpenSearch`, `FractalArtemis`,
+  `FractalObjectStorage`, `FractalDatalake` and their topics, queues and
+  buckets (`FractalKafkaTopic`, `FractalArtemisQueue`, `FractalArtemisTopic`,
+  `FractalObjectStorageBucket`). A service that depends on a cluster of its own
+  Live System still runs there, as before.
+- **Still refused:** a cluster of another Live System (the agent refuses it
+  too); a service wired to an `Eks`, `Aks` or `Gke` cluster — the agent matches
+  `NetworkAndCompute.PaaS.Kubernetes` exactly, and the SDK refuses that wiring
+  rather than let the platform silently re-place the service on the designated
+  cluster (the refusal message is reworded); `FractalSparkPlatform`,
+  `FractalSparkCluster`, `FractalSparkJob`, `FractalUnityCatalog`,
+  `FractalUnityCatalogTable` and `FractalMlflow` standalone — those offers are
+  never placed on a designated cluster, so they still need a cluster of their
+  own Live System; a topic, queue or bucket without its parent service.
+- **No cluster internals on PaaS offers:** `kubeconfigSecretRef` and the other
+  cluster internals stay on the KaaS offers (`FractalKaaS`, `ArubaKaas`, `Eks`,
+  `Aks`, `Gke`) only; none of them is exposed on the managed-service offers.
+- **Agent requirement:** standalone placement needs aria-agent-fractalcloud
+  v0.2.x with `FRACTALCLOUD_SERVICE_CLUSTERS` configured for the family. The
+  SDK's contract pin still reads v0.1.0, which has no designated placement —
+  refreshing it is a separate contracts PR. On an environment without a
+  designated cluster for the family, a standalone service fails at deploy time
+  with the agent's own error.
+
 ### Breaking — `AzureContainerApp` lost its delivery-model exemption
 
 The control plane now refuses a PaaS offer on a CaaS component (evergreen Tier 3

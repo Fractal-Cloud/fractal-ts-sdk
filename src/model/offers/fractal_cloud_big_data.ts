@@ -3,8 +3,14 @@
  * FractalCloud provider (aria-agent-fractalcloud v0.1.0): a MinIO datalake,
  * Unity Catalog and its tables, Spark and MLflow.
  *
- * Each runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own Live
- * System, reached through its dependencies (see `refuseWithoutOwnCluster`).
+ * The datalake runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own
+ * Live System when it depends on one, and otherwise on its family's designated
+ * cluster, placed by the platform (aria-agent-fractalcloud v0.2.x,
+ * `FRACTALCLOUD_SERVICE_CLUSTERS`), invisible to the customer (see
+ * `refuseUnusableCluster`; the minio family is designated). Unity Catalog,
+ * Spark and Mlflow are never placed on a designated cluster: each runs only on
+ * a cluster of its own Live System, reached through its dependencies (see
+ * `refuseWithoutOwnCluster`).
  *
  * Links are granted only when the agent runs with access control on
  * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
@@ -34,6 +40,7 @@ import {
   managedProfile,
   refuseUnlessOneParent,
   refuseWithoutOwnCluster,
+  refuseUnusableCluster,
 } from './fractal_cloud_rules';
 import {unityCatalogLink, unityCatalogTableLink} from './fractal_cloud_links';
 
@@ -64,7 +71,7 @@ export const FractalDatalake = defineOffer<
     retentionDays: unsupported('the agent sets no retention'),
     versioningEnabled: unsupported('the agent sets no bucket versioning'),
   },
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 // ── BigData.DataCatalog ──────────────────────────────────────────────────────

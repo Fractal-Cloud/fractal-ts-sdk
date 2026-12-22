@@ -3,22 +3,40 @@
  * managed-service settings its agent does not publish, and the structure its
  * agent requires of a Live System.
  *
- * aria-agent-fractalcloud runs each managed service on a Kubernetes cluster of
- * the same Live System, found by walking the component's dependencies to a
- * component of type `NetworkAndCompute.PaaS.Kubernetes`, matched exactly, and
- * reads the admin kubeconfig that cluster publishes as `kubeconfigSecretRef`.
- * Only the Aruba and WIIT KaaS agents declare that type and publish that output
- * (the `ArubaKaas` and `FractalKaaS` offers). `Eks`, `Aks` and `Gke` emit their
- * own types (`PaaS.AwsEks`, `PaaS.AzureAks`, `PaaS.GcpGke`), which the agent
- * does not find, so a service on one of them is refused.
+ * aria-agent-fractalcloud runs each managed service on a Kubernetes cluster,
+ * reached in one of two ways (aria-agent-fractalcloud v0.2.x, README
+ * "Designated service clusters"):
+ *
+ * - Own cluster: the component depends on a cluster of its own Live System,
+ *   found by walking its dependencies to a component of type
+ *   `NetworkAndCompute.PaaS.Kubernetes`, matched exactly, whose admin
+ *   kubeconfig it publishes as `kubeconfigSecretRef`. Only the Aruba and WIIT
+ *   KaaS agents declare that type and publish that output (the `ArubaKaas` and
+ *   `FractalKaaS` offers).
+ * - Designated cluster: a component of a designated family (`kafka`, `valkey`,
+ *   `ferretdb`, `opensearch`, `artemis`, `minio`) that depends on no
+ *   Kubernetes cluster runs on its family's designated cluster, configured
+ *   operator-side (`FRACTALCLOUD_SERVICE_CLUSTERS`), in a namespace of its
+ *   own — a placement the customer never sees. Spark, Unity Catalog and
+ *   Mlflow are never designated: they run only on a cluster of their own Live
+ *   System.
+ *
+ * A cluster of another Live System is always refused, and so is a Kubernetes
+ * cluster of another agent's type (`Eks`, `Aks` and `Gke` emit `PaaS.AwsEks`,
+ * `PaaS.AzureAks` and `PaaS.GcpGke`, which the agent does not find): the SDK
+ * refuses that wiring rather than let the platform silently place the service
+ * on its designated cluster instead of the cluster the customer wired.
  */
 import type {LiveSystemComponent} from '../core';
 import type {NeutralRule} from '../neutral_rule';
 import {unsupported} from './neutral_rules';
 
 /**
- * The offer type of the cluster a FractalCloud service runs on, matched
- * exactly, as its agent does. The `ArubaKaas` and `FractalKaaS` offers emit it.
+ * The offer type of the cluster a FractalCloud service runs on when it has one
+ * of its own, matched exactly, as its agent does. The `ArubaKaas` and
+ * `FractalKaaS` offers emit it. A service of a designated family that depends
+ * on no cluster runs on its family's designated cluster instead (see the file
+ * header).
  */
 export const FRACTAL_CLOUD_CLUSTER_TYPE = 'NetworkAndCompute.PaaS.Kubernetes';
 
@@ -68,21 +86,32 @@ const refuse = (self: LiveSystemComponent, why: string): never => {
   throw new Error(`Live component '${self.id}': ${why}.`);
 };
 
+/** The Kubernetes cluster types of other agents, which this agent does not find. */
+const OTHER_AGENT_CLUSTER_TYPES: ReadonlySet<string> = new Set([
+  'NetworkAndCompute.PaaS.AwsEks',
+  'NetworkAndCompute.PaaS.AzureAks',
+  'NetworkAndCompute.PaaS.GcpGke',
+]);
+
 /**
- * Refuse a component that reaches no cluster of its own Live System: the agent
- * installs it on the `NetworkAndCompute.PaaS.Kubernetes` cluster it depends on
- * (matched by that exact type), directly or through its parent (a topic
- * through its Kafka), and never on another Live System's.
+ * The clusters a component reaches through its dependencies, walked as its
+ * agent walks them (a topic through its Kafka; never past a reference to
+ * another Live System's component): `own` is the first
+ * `NetworkAndCompute.PaaS.Kubernetes` component found — a reference to another
+ * Live System's cluster included, the way the agent finds it — and `wrongType`
+ * the first Kubernetes cluster of another agent's type.
  */
-export const refuseWithoutOwnCluster = (
+const reachCluster = (
   self: LiveSystemComponent,
   all: readonly LiveSystemComponent[],
-): void => {
+): {own?: LiveSystemComponent; wrongType?: LiveSystemComponent} => {
   const byId = new Map(all.map(c => [c.id, c]));
   const visited = new Set<string>();
-  const find = (c: LiveSystemComponent): LiveSystemComponent | undefined => {
+  const found: {own?: LiveSystemComponent; wrongType?: LiveSystemComponent} =
+    {};
+  const walk = (c: LiveSystemComponent): void => {
     if (visited.has(c.id)) {
-      return undefined;
+      return;
     }
     visited.add(c.id);
     for (const id of c.dependencies) {
@@ -91,20 +120,48 @@ export const refuseWithoutOwnCluster = (
         continue;
       }
       if (peer.type === FRACTAL_CLOUD_CLUSTER_TYPE) {
-        return peer;
+        found.own ??= peer;
+        continue;
       }
       if (peer.reference !== undefined) {
         continue;
       }
-      const found = find(peer);
-      if (found !== undefined) {
-        return found;
+      if (OTHER_AGENT_CLUSTER_TYPES.has(peer.type)) {
+        found.wrongType ??= peer;
       }
+      walk(peer);
     }
-    return undefined;
   };
-  const cluster = find(self);
-  if (cluster === undefined) {
+  walk(self);
+  return found;
+};
+
+const refuseReferenceCluster = (
+  self: LiveSystemComponent,
+  cluster: LiveSystemComponent,
+): void => {
+  if (cluster.reference !== undefined) {
+    refuse(
+      self,
+      `it runs on '${cluster.id}', a cluster of another Live System; its agent runs managed services only on a cluster of their own Live System`,
+    );
+  }
+};
+
+/**
+ * Refuse a component that reaches no cluster of its own Live System and cannot
+ * be placed on a designated one: the offers this guards (Spark, Unity Catalog,
+ * Mlflow) are never placed on a designated cluster, so their agent installs
+ * them only on the `NetworkAndCompute.PaaS.Kubernetes` cluster they depend on
+ * (matched by that exact type), directly or through their parent (a Spark job
+ * through its cluster spec), and never on another Live System's.
+ */
+export const refuseWithoutOwnCluster = (
+  self: LiveSystemComponent,
+  all: readonly LiveSystemComponent[],
+): void => {
+  const {own} = reachCluster(self, all);
+  if (own === undefined) {
     return refuse(
       self,
       `it reaches no ${FRACTAL_CLOUD_CLUSTER_TYPE} cluster through its dependencies, ` +
@@ -113,12 +170,41 @@ export const refuseWithoutOwnCluster = (
         '(Eks, Aks and Gke emit their own types, which the agent does not find)',
     );
   }
-  if (cluster.reference !== undefined) {
+  refuseReferenceCluster(self, own);
+};
+
+/**
+ * The placement rule of the offers whose family has a designated cluster
+ * (Kafka, Valkey, FerretDB, OpenSearch, Artemis, MinIO object storage and
+ * datalake, with their topics, queues and buckets). A component that depends
+ * on a cluster of its own Live System runs there, as before; one that depends
+ * on no Kubernetes cluster runs on its family's designated cluster, placed by
+ * the platform (aria-agent-fractalcloud v0.2.x, `FRACTALCLOUD_SERVICE_CLUSTERS`)
+ * in a namespace of its own, invisible to the customer — so standalone is
+ * accepted. Refused: a cluster of another Live System (the agent refuses it
+ * too), and a Kubernetes cluster of another agent's type (`Eks`, `Aks`, `Gke`),
+ * which the agent does not find — the SDK refuses that wiring rather than let
+ * the platform silently place the service on the designated cluster instead of
+ * the cluster the customer wired.
+ */
+export const refuseUnusableCluster = (
+  self: LiveSystemComponent,
+  all: readonly LiveSystemComponent[],
+): void => {
+  const {own, wrongType} = reachCluster(self, all);
+  if (own !== undefined) {
+    refuseReferenceCluster(self, own);
+    return;
+  }
+  if (wrongType !== undefined) {
     return refuse(
       self,
-      `it runs on '${cluster.id}', a cluster of another Live System; its agent runs managed services only on a cluster of their own Live System`,
+      `it reaches '${wrongType.id}', a ${wrongType.type} cluster, through its dependencies, which its agent does not find: it matches ${FRACTAL_CLOUD_CLUSTER_TYPE} exactly. ` +
+        'Depend on a ContainerPlatform of your own Live System selected with ArubaKaas or FractalKaaS, or remove the dependency and let the platform place the service on its designated cluster',
     );
   }
+  // No cluster dependency: the platform places the service on its family's
+  // designated cluster. Nothing to refuse.
 };
 
 /**

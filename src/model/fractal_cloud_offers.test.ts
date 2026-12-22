@@ -1,7 +1,8 @@
 /**
  * fractal_cloud_offers.test.ts — executable spec for the FractalCloud offers
- * (aria-agent-fractalcloud v0.1.0): their wire shape, the cluster and parent
- * each needs, the link settings their agent reads, and the managed-service
+ * (aria-agent-fractalcloud v0.1.0 wire shape; cluster placement per v0.2.x
+ * designated service clusters): their wire shape, the cluster and parent each
+ * needs, the link settings their agent reads, and the managed-service
  * settings they translate or refuse.
  */
 import {describe, it, expect} from 'vitest';
@@ -227,18 +228,51 @@ describe('the FractalCloud offers on the wire', () => {
 });
 
 describe('the cluster a FractalCloud service runs on', () => {
-  it('refuses a service that reaches no Kubernetes cluster', () => {
-    expect(() =>
-      build({
-        nodes: {service: KeyValueDbms({id: 'service'})},
-        select: {service: FractalValkey({})},
-      }),
-    ).toThrow(
-      "Live component 'service': it reaches no NetworkAndCompute.PaaS.Kubernetes cluster through its dependencies",
-    );
+  it('accepts a service that reaches no Kubernetes cluster: the platform places it on its designated cluster', () => {
+    const ls = build({
+      nodes: {service: KeyValueDbms({id: 'service'})},
+      select: {service: FractalValkey({})},
+    });
+    expect(component(ls.components, 'service')).toMatchObject({
+      type: 'Storage.PaaS.FractalValkey',
+      dependencies: [],
+    });
   });
 
-  it('refuses a cluster of another type: its agent finds none', () => {
+  it('accepts a topic whose Kafka reaches no cluster: both run on the designated cluster', () => {
+    const kafka = Broker({id: 'kafka'});
+    const ls = build({
+      nodes: {
+        kafka,
+        orders: MessagingEntity({id: 'orders'}).dependsOn(kafka),
+      },
+      select: {kafka: FractalKafka({}), orders: FractalKafkaTopic({})},
+    });
+    expect(component(ls.components, 'orders').dependencies).toEqual(['kafka']);
+  });
+
+  it.each([
+    [
+      'FractalSparkPlatform',
+      DistributedDataProcessing({id: 'service'}),
+      FractalSparkPlatform({}),
+    ],
+    [
+      'FractalUnityCatalog',
+      DataCatalog({id: 'service'}),
+      FractalUnityCatalog({}),
+    ],
+    ['FractalMlflow', MlExperiment({id: 'service'}), FractalMlflow({})],
+  ] as Array<[string, AnyNode, Offer]>)(
+    'refuses %s standalone: it is never placed on a designated cluster',
+    (_name, node, offer) => {
+      expect(() =>
+        build({nodes: {service: node}, select: {service: offer}}),
+      ).toThrow('it reaches no NetworkAndCompute.PaaS.Kubernetes cluster');
+    },
+  );
+
+  it('refuses a cluster of another type: the SDK will not silently re-place the service on the designated cluster', () => {
     const cluster = platform();
     expect(() =>
       build({
@@ -251,7 +285,9 @@ describe('the cluster a FractalCloud service runs on', () => {
           service: FractalValkey({}),
         },
       }),
-    ).toThrow('it reaches no NetworkAndCompute.PaaS.Kubernetes cluster');
+    ).toThrow(
+      "it reaches 'platform', a NetworkAndCompute.PaaS.AwsEks cluster, through its dependencies, which its agent does not find",
+    );
   });
 
   it('refuses a cluster of another Live System', () => {

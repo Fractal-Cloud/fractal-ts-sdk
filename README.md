@@ -1205,9 +1205,13 @@ On OpenShift a `LoadBalancer`'s subnet is a MetalLB IP address pool: select `Ope
 
 Two more `ContainerPlatform` offers are managed Kubernetes (KaaS) of providers that are not columns above:
 `ArubaKaas` (Aruba) and `FractalKaaS` (Fractal KaaS on WIIT, Talos on OpenStack). Both emit `NetworkAndCompute.PaaS.Kubernetes`.
-Only they can host the Fractal Cloud managed services (`FractalValkey`, `FractalKafka`, ...): that agent finds its
-cluster by that exact type and reads the kubeconfig only the Aruba and WIIT agents publish, so a service on `Eks`,
-`Aks` or `Gke` is refused.
+A Fractal Cloud managed service (`FractalValkey`, `FractalKafka`, ...) runs on such a cluster of its own Live System when it
+depends on one — that agent finds it by that exact type and reads the kubeconfig only the Aruba and WIIT agents publish.
+With no cluster dependency, the platform places the service on its family's designated cluster (aria-agent-fractalcloud
+v0.2.x, `FRACTALCLOUD_SERVICE_CLUSTERS`; the Kafka, Valkey, FerretDB, OpenSearch, Artemis and MinIO families), in a
+namespace of its own, invisible to the customer. Spark, Unity Catalog and Mlflow are never designated and always need
+their own cluster. A service wired to `Eks`, `Aks` or `Gke` is refused: the SDK will not let the platform silently
+re-place it on the designated cluster instead of the cluster it wired.
 
 ### CustomWorkloads
 

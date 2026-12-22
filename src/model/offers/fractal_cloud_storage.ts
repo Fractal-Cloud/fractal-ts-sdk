@@ -4,9 +4,13 @@
  * OpenSearch and MinIO object storage.
  *
  * Each runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own Live
- * System, which the component depends on (see `refuseWithoutOwnCluster`), and
- * with the part of the agent's managed profile its engine implements
- * (aria-agent-fractalcloud v0.1.0, README "Managed profile"):
+ * System when it depends on one, and otherwise on its family's designated
+ * cluster, placed by the platform (aria-agent-fractalcloud v0.2.x,
+ * `FRACTALCLOUD_SERVICE_CLUSTERS`) in a namespace of its own, invisible to the
+ * customer (see `refuseUnusableCluster`). All five families are designated:
+ * standalone is accepted. The managed profile below is the part of the agent's
+ * profile its engine implements (aria-agent-fractalcloud v0.1.0, README
+ * "Managed profile"):
  *
  * - Valkey and FerretDB: highly available over zones, backed up to the Live
  *   System's backup location once it has one, upgraded in a maintenance
@@ -40,7 +44,7 @@ import {haLayoutToReplicas} from './managed_service_rules';
 import {
   managedProfile,
   refuseUnlessOneParent,
-  refuseWithoutOwnCluster,
+  refuseUnusableCluster,
 } from './fractal_cloud_rules';
 import {
   bucketLink,
@@ -70,7 +74,7 @@ export const FractalValkey = defineOffer<
   neutral: managedProfile({ha: true, backups: true, maintenance: true}),
   incomingLinks: (settings, {from, target}) =>
     valkeyLink(settings, from, target),
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 // ── Storage.DocumentDbms ─────────────────────────────────────────────────────
@@ -92,7 +96,7 @@ export const FractalFerretDb = defineOffer<
   neutral: managedProfile({ha: true, backups: true, maintenance: true}),
   incomingLinks: (settings, {from, target}) =>
     ferretDbLink(settings, from, target),
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 // ── Storage.Search ───────────────────────────────────────────────────────────
@@ -150,7 +154,7 @@ export const FractalOpenSearch = defineOffer<
   incomingLinks: (settings, {from, target}) =>
     openSearchLink(settings, from, target),
   validate: (self, all) => {
-    refuseWithoutOwnCluster(self, all);
+    refuseUnusableCluster(self, all);
     refuseOverlappingIndexPatterns(self, all);
   },
 });
@@ -199,7 +203,7 @@ export const FractalObjectStorage = defineOffer<
       "an object-storage tier is not the Kubernetes StorageClass of the tenant's volumes: set FractalObjectStorage's own storageClass",
     ),
   },
-  validate: refuseWithoutOwnCluster,
+  validate: refuseUnusableCluster,
 });
 
 /**
@@ -242,6 +246,6 @@ export const FractalObjectStorageBucket = defineOffer<
       Storage_PaaS_FractalObjectStorage.offerType,
       BigData_PaaS_FractalDatalake.offerType,
     ])(self, all);
-    refuseWithoutOwnCluster(self, all);
+    refuseUnusableCluster(self, all);
   },
 });
