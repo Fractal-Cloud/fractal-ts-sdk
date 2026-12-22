@@ -45,7 +45,8 @@ manage that cluster.
   your Live System, or to its topics, queues and buckets. To link to one, make it
   and its consumer depend on a `FractalKaaS` or `ArubaKaas` cluster of your own
   Live System. As before, a link to a `FractalArtemis` broker itself is refused:
-  link to one of its queues or topics.
+  link to one of its queues or topics. A link to a bucket is also refused, as
+  before, unless it comes from a `FractalSparkJob`.
 - **Newly refused — a setup that did not work:** a topic, queue or bucket that
   declares, before its parent, a dependency that leads to another `FractalKaaS`
   or `ArubaKaas` cluster: that cluster itself, or a service that runs on it. The
