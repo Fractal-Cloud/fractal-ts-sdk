@@ -11,6 +11,30 @@ of truth for what is on npm.
 
 ## Unreleased
 
+### Breaking — `WiitKaas` is renamed `FractalKaaS`
+
+The WIIT managed-Kubernetes offer is Fractal Cloud's own KaaS offering, not
+"Wiit's", so its export is renamed `WiitKaas` → `FractalKaaS` (operator
+decision, 2026-12-21). Nothing else about the offer changes: same contract
+(`NetworkAndCompute_PaaS_Kubernetes_WIIT`), same offer type
+(`NetworkAndCompute.PaaS.Kubernetes`), same provider (`WIIT`), same config
+keys — only the exported name and the wording around it change. `ArubaKaas`
+is unchanged.
+
+- **What to change when upgrading:** rename every `WiitKaas` selection to
+  `FractalKaaS`. The config keys are identical, so it is a one-word change per
+  call site; code that still says `WiitKaas` stops compiling.
+- The refusal that names the offers emitting `NetworkAndCompute.PaaS.Kubernetes`
+  now says `ArubaKaas or FractalKaaS`.
+
+**Choosing the version:** a renamed public export with no alias is
+source-breaking for every caller, which strict semver reads as a **major**
+(4.0.0). The rename changes no runtime behavior and the migration is a
+one-word find-replace, and this repo has shipped source-breaking offer
+changes as minors before (2.6.0, 3.3.0, 3.4.0) with the reasoning recorded
+here — the tag decides, as it always does. Recommended: **4.0.0**, since
+nothing keeps the old name compiling.
+
 ### Breaking — `AzureContainerApp` lost its delivery-model exemption
 
 The control plane now refuses a PaaS offer on a CaaS component (evergreen Tier 3

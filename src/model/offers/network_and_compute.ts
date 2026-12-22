@@ -635,7 +635,8 @@ export const ArubaKaas = defineOffer<
 });
 
 /**
- * WIIT Kubernetes (KaaS, Talos on OpenStack), the
+ * Fractal KaaS on WIIT (Talos on OpenStack) — Fractal Cloud's managed
+ * Kubernetes offering, run on WIIT — emitting the
  * `NetworkAndCompute.PaaS.Kubernetes` offer type, which only the Aruba and
  * WIIT KaaS agents declare. It is the cluster the FractalCloud offers need:
  * aria-agent-fractalcloud finds its cluster by that exact type, and reads the
@@ -644,7 +645,7 @@ export const ArubaKaas = defineOffer<
  * the cluster with its control plane and worker settings, and has no node pools
  * or network policy provider to set.
  */
-export const WiitKaas = defineOffer<
+export const FractalKaaS = defineOffer<
   'NetworkAndCompute.ContainerPlatform',
   ContractConfig<
     typeof NetworkAndCompute_PaaS_Kubernetes_WIIT,

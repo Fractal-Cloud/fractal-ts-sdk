@@ -8,7 +8,7 @@
  * component of type `NetworkAndCompute.PaaS.Kubernetes`, matched exactly, and
  * reads the admin kubeconfig that cluster publishes as `kubeconfigSecretRef`.
  * Only the Aruba and WIIT KaaS agents declare that type and publish that output
- * (the `ArubaKaas` and `WiitKaas` offers). `Eks`, `Aks` and `Gke` emit their
+ * (the `ArubaKaas` and `FractalKaaS` offers). `Eks`, `Aks` and `Gke` emit their
  * own types (`PaaS.AwsEks`, `PaaS.AzureAks`, `PaaS.GcpGke`), which the agent
  * does not find, so a service on one of them is refused.
  */
@@ -18,7 +18,7 @@ import {unsupported} from './neutral_rules';
 
 /**
  * The offer type of the cluster a FractalCloud service runs on, matched
- * exactly, as its agent does. The `ArubaKaas` and `WiitKaas` offers emit it.
+ * exactly, as its agent does. The `ArubaKaas` and `FractalKaaS` offers emit it.
  */
 export const FRACTAL_CLOUD_CLUSTER_TYPE = 'NetworkAndCompute.PaaS.Kubernetes';
 
@@ -109,7 +109,7 @@ export const refuseWithoutOwnCluster = (
       self,
       `it reaches no ${FRACTAL_CLOUD_CLUSTER_TYPE} cluster through its dependencies, ` +
         'and its agent installs it on that cluster, matching that exact type: make it (or its parent) dependsOn a ContainerPlatform ' +
-        'selected with ArubaKaas or WiitKaas, the only offers that emit it ' +
+        'selected with ArubaKaas or FractalKaaS, the only offers that emit it ' +
         '(Eks, Aks and Gke emit their own types, which the agent does not find)',
     );
   }
