@@ -1295,26 +1295,20 @@ FractalValkey({
 > **Every address in `externalSourceRanges` can reach the service.** List only the networks your clients
 > come from. Authentication still applies, but the endpoint is exposed to all of them.
 
-| Offer | Endpoint | A linked component's credential |
-|---|---|---|
-| `FractalValkey` | Valkey (RESP) over TLS | a client certificate |
-| `FractalFerretDb` | MongoDB wire protocol over TLS | a short-lived password |
-| `FractalOpenSearch` | REST API over HTTPS, port 9200 | a client certificate |
-| `FractalKafka` | Kafka over TLS, port 9095 | a client certificate |
-| `FractalArtemis` | AMQPS | a client certificate |
-| `FractalUnityCatalog` | REST API over HTTPS, port 443 | a token |
+| Offer | Endpoint |
+|---|---|
+| `FractalValkey` | Valkey (RESP) over TLS |
+| `FractalFerretDb` | MongoDB wire protocol over TLS |
+| `FractalOpenSearch` | REST API over HTTPS, port 9200 |
+| `FractalKafka` | Kafka over TLS, port 9095 |
+| `FractalArtemis` | AMQPS |
+| `FractalUnityCatalog` | REST API over HTTPS, port 443 |
 
 No other offer has it: not the Spark platform, not the datalake, not object storage.
 
-**Credentials.** `externalAccess` is useful only together with a component of the same Live System, on the
-service's own cluster, that links to it: your outside client connects with that component's credential.
-Fractal Cloud issues no credential to an outside client itself, so without such a link your client has
-nothing to authenticate with, and the SDK does not hand the component's credential to you. Link to what
-grants access: a topic for `FractalKafka` (a link to the Kafka cluster itself grants nothing), a queue or
-topic for `FractalArtemis`, the service itself for the others (for `FractalUnityCatalog` with
-`tokenMode: 'minted'`, the server, not only a table). Credentials expire and are renewed (24 hours by
-default), so the client has to pick up the new one. A Kafka subscriber's consumer groups must start with
-`<component id>-`.
+**Credentials.** `externalAccess` publishes the endpoint. There is no supported way yet to issue a
+credential to a client outside the Live System. Do not copy a component's credential out of the cluster: it
+is that component's identity, and it cannot be revoked separately.
 
 **`externalNames`** (1 to 10) are the DNS names clients use; the server certificate carries them. Lower-case
 DNS names, no addresses, no wildcards, no duplicates. Point a DNS record (or a hosts entry) for each at the
@@ -1322,9 +1316,9 @@ address in the component's `externalAddresses` output; `externalHostnames` and `
 too. The SDK creates no DNS record.
 
 **`externalSourceRanges`** (1 to 20) are CIDR ranges written with their network address (`10.1.2.0/24`, not
-`10.1.2.3/24`), IPv6 in its shortest lower-case form. IPv4-mapped IPv6 ranges are not accepted. A list that
-admits every IPv4 or every IPv6 address is refused, whether it is `0.0.0.0/0`, `::/0` or several ranges that
-add up to all of it (`0.0.0.0/1` with `128.0.0.0/1`).
+`10.1.2.3/24`), IPv6 in its shortest lower-case form. IPv4-mapped IPv6 ranges are not accepted. The SDK
+refuses a single range wider than `/8` (IPv4) or `/16` (IPv6); this limit is the SDK's own. A list that
+admits every IPv4 or every IPv6 address is refused too.
 
 **Kafka.** The first name is the bootstrap name and needs a domain (`kafka.example.net`), its first label at
 most 52 characters. Each broker advertises a sibling name (`kafka-0.example.net`, `kafka-3.example.net`, ...)
@@ -1335,7 +1329,7 @@ address for the bootstrap and one per broker.
 **Limits.**
 
 - The service needs a `FractalKaaS` or `ArubaKaas` cluster of your own Live System. A standalone service is
-  refused: outside clients cannot get a credential for it yet.
+  refused.
 - The agent refuses external access when it runs without access control.
 - Source ranges are not the only gate: the cluster's own load balancer settings also decide whether an
   address outside can reach the endpoint.

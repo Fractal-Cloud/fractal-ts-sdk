@@ -18,7 +18,7 @@ Nothing is removed from the public API.
 ### Changed — `Security.PaaS.FractalWorkloadIdentity` is no longer a known offer type
 
 The aria-agent-fractalcloud 0.2.1 contract no longer has `Security.PaaS.FractalWorkloadIdentity`. The SDK never
-offered it: there was no export, offer or component for it. One change: a Live System written by hand with that
+offered it: there was no public export, offer or component for it. One change: a Live System written by hand with that
 type, which 3.5.0 submitted, is now refused, because the current agent no longer serves it. If you still run
 agent 0.1.0 and use this type, define your own offer for it with `defineOffer`
 (`offerType: 'Security.PaaS.FractalWorkloadIdentity'`): 3.6.0 then accepts it, as 3.5.0 did.
@@ -35,15 +35,16 @@ service. See [the README](README.md#reaching-a-fractalcloud-service-from-outside
 - external access without names or without source ranges;
 - names or ranges without `externalAccess` (with an explicit `false` they are accepted);
 - a `/0` range, or ranges that together admit every IPv4 or every IPv6 address;
+- a single range wider than `/8` (IPv4) or `/16` (IPv6), a limit of the SDK's own;
 - ranges or names not written in the form the agent accepts;
-- external access on a standalone service: outside clients cannot get a credential for it yet;
+- external access on a standalone service;
 - for Kafka, a first name without a domain or with a first label over 52 characters, and a name that is also a
   broker's name.
 
-External access is useful only together with a component of the same Live System that links to the service (for
-Kafka, to a topic; for Artemis, to a queue or topic): the outside client uses that component's credential, and
-gets none of its own. The cluster's own load balancer settings also decide reachability, and the agent refuses
-external access when it runs without access control.
+`externalAccess` publishes the endpoint. There is no supported way yet to issue a credential to a client
+outside the Live System. Do not copy a component's credential out of the cluster: it is that component's
+identity, and it cannot be revoked separately. The cluster's own load balancer settings also decide
+reachability, and the agent refuses external access when it runs without access control.
 
 ### Added — `serviceProject` on `FractalKaaS`
 

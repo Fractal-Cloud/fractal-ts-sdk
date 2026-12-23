@@ -93,10 +93,8 @@ const refuseBadRanges = (
 
 /**
  * A service that depends on no cluster of its own runs on a cluster the
- * platform designates, and a client credential is only issued to a component of
- * the same Live System that links to the service, which no component can do
- * there. So an outside client cannot get one, and access is refused. Remove this
- * check, and its one call, once such a client can.
+ * platform designates, and is not published from there. Kept in one place:
+ * this function and its one call.
  */
 const refuseStandaloneExposure = (
   self: LiveSystemComponent,
@@ -105,8 +103,8 @@ const refuseStandaloneExposure = (
   if (!runsOnOwnCluster(self, all)) {
     refuse(
       self,
-      `${ACCESS} is true on a standalone service, and outside clients cannot get a credential for it yet. ` +
-        'Make it depend on a ContainerPlatform of your own Live System selected with ArubaKaas or FractalKaaS, or remove the setting',
+      `${ACCESS} is not available on a standalone service: ` +
+        'make it depend on a ContainerPlatform of your own Live System selected with ArubaKaas or FractalKaaS, or remove the setting',
     );
   }
 };

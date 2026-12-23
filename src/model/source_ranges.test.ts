@@ -13,12 +13,10 @@ describe('sourceRangeProblem', () => {
   it.each([
     '203.0.113.0/24',
     '198.51.100.7/32',
-    '0.0.0.0/1',
     '10.0.0.0/8',
+    'fc00::/16',
     '2001:db8::/32',
     '2001:db8::1/128',
-    '::/1',
-    '8000::/1',
     '2001:db8:0:1:1:1:1:1/128',
     '2001:db8::1:0:0:1/128',
   ])('accepts %s', range => {
@@ -29,6 +27,10 @@ describe('sourceRangeProblem', () => {
     ['0.0.0.0/0', /admits every address/],
     ['::/0', /admits every address/],
     ['10.0.0.1/0', /admits every address|canonical/],
+    ['10.0.0.0/7', /wider than \/8, the widest IPv4 range/],
+    ['0.0.0.0/1', /wider than \/8/],
+    ['fc00::/15', /wider than \/16, the widest IPv6 range/],
+    ['::/1', /wider than \/16/],
     ['10.0.0.1/24', /canonical/],
     ['2001:DB8::/32', /canonical/],
     ['2001:0db8::/32', /canonical/],
@@ -143,7 +145,6 @@ describe('coveredFamily', () => {
       const octets = [24n, 16n, 8n, 0n].map(s => (start >> s) & 255n);
       ranges.push(`${octets.join('.')}/${length}`);
     }
-    expect(ranges.map(sourceRangeProblem).filter(Boolean)).toEqual([]);
     expect(coveredFamily(ranges)).toBeUndefined();
     expect(coveredFamily([...ranges, '255.255.255.255/32'])).toBe('IPv4');
   });

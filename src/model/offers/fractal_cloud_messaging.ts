@@ -61,9 +61,9 @@ const BROKER_RULES = {
  *
  * With `externalAccess`, the first of `externalNames` is the bootstrap name and
  * each broker advertises a sibling of it (`kafka.example.net`:
- * `kafka-3.example.net`), which needs its own DNS record. An outside client
- * connects with the credential of a component that links to a topic (README,
- * "Credentials").
+ * `kafka-3.example.net`), which needs its own DNS record. There is no
+ * supported way yet to issue a credential to a client outside the Live System
+ * (README, "Credentials").
  *
  * `replicas` is odd. `brokers`, although the contract allows more, is refused
  * unless it is left out, 0 or equal to `replicas` (3 when not set): the current
@@ -99,8 +99,9 @@ export const FractalKafka = defineOffer<
  * queue and topic (`FractalArtemisQueue`, `FractalArtemisTopic`); a link to
  * the broker grants nothing, so it is refused. `replicas` is even.
  *
- * With `externalAccess`, an outside client connects with the credential of a
- * component that links to a queue or a topic (README, "Credentials").
+ * `externalAccess` publishes the endpoint. There is no supported way yet to
+ * issue a credential to a client outside the Live System (README,
+ * "Credentials").
  */
 export const FractalArtemis = defineOffer<
   'Messaging.Broker',

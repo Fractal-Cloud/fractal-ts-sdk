@@ -154,16 +154,32 @@ describe.each(SERVICES)(
     });
 
     it('refuses ranges that admit every address', () => {
-      for (const ranges of [
-        ['0.0.0.0/0'],
-        ['::/0'],
-        ['0.0.0.0/1', '128.0.0.0/1'],
-        ['8000::/1', '::/1'],
-      ]) {
+      for (const ranges of [['0.0.0.0/0'], ['::/0']]) {
         expect(() =>
           build(node(), offer({...EXPOSED, externalSourceRanges: ranges})),
-        ).toThrow(/every (IPv4 |IPv6 )?address/);
+        ).toThrow(/every address/);
       }
+    });
+
+    it.each([
+      ['10.0.0.0/7', '/8', 'IPv4'],
+      ['0.0.0.0/1', '/8', 'IPv4'],
+      ['fc00::/15', '/16', 'IPv6'],
+      ['::/1', '/16', 'IPv6'],
+    ])('refuses %s, wider than %s', (range, limit, family) => {
+      const ranges = ['203.0.113.0/24', range];
+      expect(() =>
+        build(node(), offer({...EXPOSED, externalSourceRanges: ranges})),
+      ).toThrow(
+        `'${range}' is wider than ${limit}, the widest ${family} range the SDK accepts`,
+      );
+    });
+
+    it('sends the widest ranges it accepts as written', () => {
+      const externalSourceRanges = ['10.0.0.0/8', 'fc00::/16'];
+      expect(
+        build(node(), offer({...EXPOSED, externalSourceRanges})).parameters,
+      ).toEqual({...EXPOSED, externalSourceRanges});
     });
 
     it('refuses names and ranges that externalAccess does not switch on', () => {
@@ -190,7 +206,7 @@ describe.each(SERVICES)(
 
     it.runIf(designated)('refuses access on a standalone service', () => {
       expect(() => build(node(), offer(EXPOSED), true)).toThrow(
-        /outside clients cannot get a credential for it yet/,
+        /externalAccess is not available on a standalone service/,
       );
     });
 
@@ -368,6 +384,30 @@ describe('the neutral managed-service settings', () => {
     ).toThrow(/does not back the service up/);
     expect(search(Search({id: 'service'}).withHaLayout({replicas: 3}))).toThrow(
       /set the offer's replicas config key/,
+    );
+  });
+});
+
+describe('the check on its own, ranges together', () => {
+  // 256 ranges of /8 cover IPv4: more than the contract takes, so only the
+  // check itself can show that the union is still refused.
+  it('refuses accepted ranges that add up to every address', () => {
+    const parameters = {
+      externalAccess: true,
+      externalNames: ['data.example.com'],
+      externalSourceRanges: Array.from({length: 256}, (_, i) => `${i}.0.0.0/8`),
+    };
+    const self = {
+      id: 'service',
+      dependencies: ['platform'],
+      parameters,
+    } as unknown as LiveSystemComponent;
+    const platform = {
+      id: 'platform',
+      type: 'NetworkAndCompute.PaaS.Kubernetes',
+    } as unknown as LiveSystemComponent;
+    expect(() => refuseUnsafeExposure(self, [self, platform])).toThrow(
+      'together admit every IPv4 address',
     );
   });
 });

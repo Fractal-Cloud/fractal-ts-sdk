@@ -112,16 +112,33 @@ const parseRange = (text: string): AddressRange | string => {
   return {family, start, end: start + size};
 };
 
-/** Why the agent refuses `text` as a source range, or undefined when it takes it. */
+/**
+ * The shortest prefix of a single range, so that no one range is wider than a
+ * /8 of IPv4 or a /16 of IPv6. This limit is the SDK's own for now:
+ * aria-agent-fractalcloud v0.2.1 does not enforce it.
+ */
+const SHORTEST_PREFIX: Readonly<Record<AddressRange['family'], number>> = {
+  IPv4: 8,
+  IPv6: 16,
+};
+
+/** Why `text` is refused as a source range, or undefined when it is taken. */
 export const sourceRangeProblem = (text: string): string | undefined => {
   const range = parseRange(text);
-  return typeof range === 'string' ? range : undefined;
+  if (typeof range === 'string') {
+    return range;
+  }
+  const limit = SHORTEST_PREFIX[range.family];
+  return Number(text.slice(text.indexOf('/') + 1)) < limit
+    ? `'${text}' is wider than /${limit}, the widest ${range.family} range the SDK accepts`
+    : undefined;
 };
 
 /**
  * The family whose every address the ranges admit between them, or undefined
  * when each family keeps at least one address out. Ranges may overlap and come
- * in any order; one that `sourceRangeProblem` refuses counts for nothing.
+ * in any order; one that is not well formed counts for nothing. The width
+ * limit of a single range plays no part here.
  */
 export const coveredFamily = (
   ranges: readonly string[],

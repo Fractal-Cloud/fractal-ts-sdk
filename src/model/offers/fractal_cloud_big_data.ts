@@ -97,9 +97,9 @@ const UNITY_CATALOG_STORAGE = [
  * `storageBuckets`, `storageEndpoint` and `storageCredentialsSecret` (the
  * MinIO the cataloged tables are stored in) are set together, or none.
  *
- * With `externalAccess`, an outside client connects with the credential of a
- * component that links to the server; with `tokenMode: 'minted'`, a link to a
- * table alone gets none (README, "Credentials").
+ * `externalAccess` publishes the endpoint. There is no supported way yet to
+ * issue a credential to a client outside the Live System (README,
+ * "Credentials").
  */
 export const FractalUnityCatalog = defineOffer<
   'BigData.DataCatalog',

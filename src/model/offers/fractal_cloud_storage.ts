@@ -63,8 +63,9 @@ import {BigData_PaaS_FractalDatalake} from './generated/big_data';
  * `keyPattern`, every key by default); with access control on, the agent
  * makes each consumer's workload identity a Valkey user limited to them.
  *
- * With `externalAccess`, an outside client connects with the credential of a
- * component that links to this service (README, "Credentials").
+ * `externalAccess` publishes the endpoint. There is no supported way yet to
+ * issue a credential to a client outside the Live System (README,
+ * "Credentials").
  */
 export const FractalValkey = defineOffer<
   'Storage.KeyValueDbms',
@@ -95,8 +96,9 @@ export const FractalValkey = defineOffer<
  * database, so only `accessMode: 'readWrite'` is granted, and any other is
  * refused.
  *
- * With `externalAccess`, an outside client connects with the credential of a
- * component that links to this service (README, "Credentials").
+ * `externalAccess` publishes the endpoint. There is no supported way yet to
+ * issue a credential to a client outside the Live System (README,
+ * "Credentials").
  */
 export const FractalFerretDb = defineOffer<
   'Storage.DocumentDbms',
@@ -158,8 +160,9 @@ const refuseOverlappingIndexPatterns = (
  * whose `access` and `indexPrefix` are translated. Two consumers whose
  * patterns may match one index are refused: the agent grants neither.
  *
- * With `externalAccess`, an outside client connects with the credential of a
- * component that links to this service (README, "Credentials").
+ * `externalAccess` publishes the endpoint. There is no supported way yet to
+ * issue a credential to a client outside the Live System (README,
+ * "Credentials").
  *
  * The catalog lists `Storage.Search` as a CaaS component only, while this
  * offer is PaaS: it is selected on a `Search` at its default model (see
