@@ -134,7 +134,7 @@ export const refuseUnsafeExposure = (
     }
   }
   const access = parameters[ACCESS];
-  if (access === undefined || access === null) {
+  if (access === undefined) {
     const orphan = [NAMES, RANGES].find(key => parameters[key] !== undefined);
     if (orphan !== undefined) {
       refuse(
@@ -144,8 +144,16 @@ export const refuseUnsafeExposure = (
     }
     return;
   }
-  if (access !== true) {
+  if (access === false) {
     return;
+  }
+  // The open ranges are checked below only for `true`, so no other value may
+  // pass, whatever else has checked the type.
+  if (access !== true) {
+    refuse(
+      self,
+      `${ACCESS} must be true or false: write one of the two, or remove the setting`,
+    );
   }
   refuseStandaloneExposure(self, all);
   refuseBadNames(self, listOf(self, NAMES));

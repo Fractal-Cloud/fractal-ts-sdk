@@ -207,6 +207,27 @@ describe('liveSystemProblems', () => {
     });
     expect(liveSystemProblems(ls)).toEqual([]);
   });
+
+  it('refuses a type the agent contract dropped, until the caller defines an offer for it', () => {
+    const type = 'Security.PaaS.FractalWorkloadIdentity';
+    const handWritten = withComponent('etl-job', {
+      type,
+      provider: 'FractalCloud',
+    });
+    expect(liveSystemProblems(handWritten)).toEqual([
+      expect.stringContaining(
+        `Component 'etl-job': '${type}' is an offer type no agent declares and no offer is defined on`,
+      ),
+    ]);
+
+    defineOffer<'Security.IdentityProvider', object>({
+      satisfies: 'Security.IdentityProvider',
+      offerType: type,
+      provider: 'FractalCloud',
+      deliveryModel: 'PaaS',
+    });
+    expect(liveSystemProblems(handWritten)).toEqual([]);
+  });
 });
 
 describe('a malformed Live System is refused where it is made', () => {

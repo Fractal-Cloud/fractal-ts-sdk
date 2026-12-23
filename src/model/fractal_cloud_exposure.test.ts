@@ -27,6 +27,7 @@ import {
 } from './offers/fractal_cloud_big_data';
 import {FractalArtemis, FractalKafka} from './offers/fractal_cloud_messaging';
 import {secretRef} from './secret';
+import {refuseUnsafeExposure} from './offers/fractal_cloud_exposure';
 
 const environment = {};
 const boundedContextId = {id: 'managed-team'};
@@ -368,5 +369,37 @@ describe('the neutral managed-service settings', () => {
     expect(search(Search({id: 'service'}).withHaLayout({replicas: 3}))).toThrow(
       /set the offer's replicas config key/,
     );
+  });
+});
+
+// The check on its own, without the contract check that runs before it.
+describe('refuseUnsafeExposure by itself', () => {
+  const component = (
+    parameters: Record<string, unknown>,
+  ): LiveSystemComponent =>
+    ({id: 'service', dependencies: [], parameters}) as never;
+
+  it.each([
+    'true',
+    'false',
+    '',
+    1,
+    0,
+    null,
+    {},
+    [true],
+    Object(true) as unknown,
+  ])('refuses externalAccess %o, neither true nor false', externalAccess => {
+    const open = {externalAccess, externalSourceRanges: ['0.0.0.0/0']};
+    expect(() => refuseUnsafeExposure(component(open), [])).toThrow(
+      'externalAccess must be true or false',
+    );
+  });
+
+  it('leaves externalAccess false and a service that sets nothing', () => {
+    expect(() =>
+      refuseUnsafeExposure(component({externalAccess: false}), []),
+    ).not.toThrow();
+    expect(() => refuseUnsafeExposure(component({}), [])).not.toThrow();
   });
 });

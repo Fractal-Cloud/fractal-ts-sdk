@@ -15,6 +15,14 @@ The FractalCloud offers now follow the aria-agent-fractalcloud 0.2.1 parameter c
 aria-agent-wiit 0.2.0 one. Request bodies are unchanged for a Live System that uses none of the new settings.
 Nothing is removed from the public API.
 
+### Changed — `Security.PaaS.FractalWorkloadIdentity` is no longer a known offer type
+
+The aria-agent-fractalcloud 0.2.1 contract no longer has `Security.PaaS.FractalWorkloadIdentity`. The SDK never
+offered it: there was no export, offer or component for it. One change: a Live System written by hand with that
+type, which 3.5.0 submitted, is now refused, because the current agent no longer serves it. If you still run
+agent 0.1.0 and use this type, define your own offer for it with `defineOffer`
+(`offerType: 'Security.PaaS.FractalWorkloadIdentity'`): 3.6.0 then accepts it, as 3.5.0 did.
+
 ### Added — external access for managed services, off by default
 
 `FractalValkey`, `FractalFerretDb`, `FractalOpenSearch`, `FractalKafka`, `FractalArtemis` and

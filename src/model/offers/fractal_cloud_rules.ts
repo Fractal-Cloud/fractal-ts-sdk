@@ -115,6 +115,20 @@ const refuse = (self: LiveSystemComponent, why: string): never => {
 };
 
 /**
+ * Refuse a value of `key` that is set and is not a whole number: a count
+ * compared as `NaN` would pass every comparison made with it.
+ */
+export const refuseUnlessWholeNumber = (
+  self: LiveSystemComponent,
+  key: string,
+): void => {
+  const value = self.parameters[key];
+  if (value !== undefined && !Number.isInteger(value)) {
+    refuse(self, `${key} must be a whole number: write one, or remove it`);
+  }
+};
+
+/**
  * Refuse a `replicas` of the other parity, which the agent refuses after the
  * deploy (aria-agent-fractalcloud v0.2.1): `requirement` says why. A service
  * that sets none keeps the agent's default.
@@ -132,7 +146,8 @@ export const refuseReplicaParity =
         'replicas cannot be an environment-secret reference: it is checked when the Live System is built, so write the value',
       );
     }
-    if (Number(replicas) % 2 !== (parity === 'odd' ? 1 : 0)) {
+    refuseUnlessWholeNumber(self, 'replicas');
+    if (Math.abs((replicas as number) % 2) !== (parity === 'odd' ? 1 : 0)) {
       refuse(
         self,
         `replicas is ${String(replicas)}, and ${requirement}: set an ${parity} replicas, or remove it`,

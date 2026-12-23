@@ -1386,8 +1386,8 @@ Not every offer has every key; the offer's config type lists what it has.
   itself gets a token; a component that links only to a table does not.
 
 On `FractalKaaS`: `upgradeHold: true` pauses a version upgrade in progress. No further node is upgraded and
-nodes already upgraded stay so: the cluster stays partly upgraded until you remove it. `authoritativeDns` serves DNS from the cluster; with `public: true` it answers on public addresses, by
-default to every address.
+nodes already upgraded stay so: the cluster stays partly upgraded until you remove it. `authoritativeDns`
+serves DNS from the cluster; with `public: true` it answers on public addresses, by default to every address.
 
 #### Amazon RDS: requiring TLS (`requireSecureTransport`)
 

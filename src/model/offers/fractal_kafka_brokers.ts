@@ -4,6 +4,7 @@
  */
 import type {LiveSystemComponent} from '../core';
 import {isSecretRef} from '../secret';
+import {refuseUnlessWholeNumber} from './fractal_cloud_rules';
 
 const BROKERS = 'brokers';
 const REPLICAS = 'replicas';
@@ -37,11 +38,14 @@ export const refuseUnusableBrokers = (self: LiveSystemComponent): void => {
       );
     }
   }
-  const brokers = Number(self.parameters[BROKERS] ?? 0);
+  for (const key of [BROKERS, REPLICAS]) {
+    refuseUnlessWholeNumber(self, key);
+  }
+  const brokers = (self.parameters[BROKERS] ?? 0) as number;
   if (brokers === 0) {
     return;
   }
-  const replicas = Number(self.parameters[REPLICAS] ?? DEFAULT_REPLICAS);
+  const replicas = (self.parameters[REPLICAS] ?? DEFAULT_REPLICAS) as number;
   if (brokers < replicas) {
     refuse(
       self,

@@ -9,6 +9,8 @@ import type {LiveSystemComponent} from './core';
 import {Broker} from './components/messaging';
 import {FractalArtemis, FractalKafka} from './offers/fractal_cloud_messaging';
 import {secretRef} from './secret';
+import {refuseReplicaParity} from './offers/fractal_cloud_rules';
+import {refuseUnusableBrokers} from './offers/fractal_kafka_brokers';
 
 /** A standalone broker with `config`: the designated families need no cluster. */
 const build = (
@@ -110,5 +112,34 @@ describe('broker replicas parity', () => {
     expect(() => build({replicas: secretRef('size')}, FractalArtemis)).toThrow(
       'cannot be an environment-secret reference',
     );
+  });
+});
+
+// The checks on their own, without the contract check that runs before them.
+describe('replicas and brokers that are not whole numbers', () => {
+  const component = (
+    parameters: Record<string, unknown>,
+  ): LiveSystemComponent => ({id: 'service', parameters}) as never;
+
+  const NOT_WHOLE = ['abc', '3', '', NaN, Infinity, 3.5, null, {}, [3], true];
+
+  it.each(NOT_WHOLE)('refuses brokers %o', brokers => {
+    expect(() => refuseUnusableBrokers(component({brokers}))).toThrow(
+      'brokers must be a whole number',
+    );
+  });
+
+  it.each(NOT_WHOLE)('refuses replicas %o beside brokers', replicas => {
+    expect(() =>
+      refuseUnusableBrokers(component({brokers: 3, replicas})),
+    ).toThrow('replicas must be a whole number');
+  });
+
+  it.each(NOT_WHOLE)('refuses replicas %o in the parity check', replicas => {
+    for (const parity of ['odd', 'even'] as const) {
+      expect(() =>
+        refuseReplicaParity(parity, 'why')(component({replicas})),
+      ).toThrow('replicas must be a whole number');
+    }
   });
 });
