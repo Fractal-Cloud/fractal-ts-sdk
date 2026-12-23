@@ -74,22 +74,22 @@
     {
       "agentId": "aria-agent-fractalcloud",
       "repository": "Fractal-Cloud/aria-agent-fractalcloud",
-      "tag": "v0.1.0",
+      "tag": "v0.2.1",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.json"
       },
-      "snapshotSha256": "1883389040df0d07393fc795538d915255611abe23472e18605cd4b2d0df7f29"
+      "snapshotSha256": "176fd81ee1bb85f0197cf32083b1c651878c8cb83a8a0f97e589ef0ac3904338"
     },
     {
       "agentId": "aria-agent-wiit",
       "repository": "Fractal-Cloud/aria-agent-wiit",
-      "tag": "v0.1.0",
+      "tag": "v0.2.0",
       "fetch": {
         "kind": "release-asset",
         "asset": "param-contract.json"
       },
-      "snapshotSha256": "db2b784b31c451f885b21828bb8c1e3692a07097e0c54ea827ccd5711b386769"
+      "snapshotSha256": "6dad1951f9d8e227993022f7df25d724f5fe1136e3411887f6c8ce6a133f4f1f"
     }
   ],
   "unpublished": [

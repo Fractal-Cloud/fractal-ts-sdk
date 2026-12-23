@@ -9,6 +9,62 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## 3.6.0
+
+The FractalCloud offers now follow the aria-agent-fractalcloud 0.2.1 parameter contract, and `FractalKaaS` the
+aria-agent-wiit 0.2.0 one. Request bodies are unchanged for a Live System that uses none of the new settings.
+Nothing is removed from the public API.
+
+### Added — external access for managed services, off by default
+
+`FractalValkey`, `FractalFerretDb`, `FractalOpenSearch`, `FractalKafka`, `FractalArtemis` and
+`FractalUnityCatalog` take `externalAccess`, `externalNames` and `externalSourceRanges`, which publish the
+service's client endpoint outside its cluster over TLS. Every address in `externalSourceRanges` can reach the
+service. See [the README](README.md#reaching-a-fractalcloud-service-from-outside-its-cluster-externalaccess).
+
+`toLiveSystem` refuses:
+
+- external access without names or without source ranges;
+- names or ranges without `externalAccess` (with an explicit `false` they are accepted);
+- a `/0` range, or ranges that together admit every IPv4 or every IPv6 address;
+- ranges or names not written in the form the agent accepts;
+- external access on a standalone service: outside clients cannot get a credential for it yet;
+- for Kafka, a first name without a domain or with a first label over 52 characters, and a name that is also a
+  broker's name.
+
+External access is useful only together with a component of the same Live System that links to the service (for
+Kafka, to a topic; for Artemis, to a queue or topic): the outside client uses that component's credential, and
+gets none of its own. The cluster's own load balancer settings also decide reachability, and the agent refuses
+external access when it runs without access control.
+
+### Added — `serviceProject` on `FractalKaaS`
+
+Builds the cluster as the one cluster of a service, in an OpenStack project of its own. Fixed after creation.
+`toLiveSystem` refuses a name that is not a lower-case DNS label of 2 to 22 characters, and two clusters of one
+Live System naming the same service.
+
+### Added — further settings of the FractalCloud services and of `FractalKaaS`
+
+Sizes (`replicas`, `brokers`, `cpu`, `memory`, `storage`), backups and restore (`backupSchedule`,
+`backupRetentionDays`, `restoreId`, `restoreBackupId`), upgrades (`versionChannel`, `maintenanceWindow`,
+`maintenanceWindowHours`), `tokenMode`, Kafka topic `retentionMs`, Spark job and MLflow settings, and on
+`FractalKaaS` `authoritativeDns` and `upgradeHold`. Each offer has the keys its contract declares.
+
+**Some of these can delete data, restore over it, lower protection or cost more. Read
+[Settings to change with care](README.md#settings-to-change-with-care) before using them.**
+
+Kafka `brokers` must be left out or equal to `replicas` (3 by default). `toLiveSystem` refuses fewer, which is not
+a valid cluster, and for now more: agent 0.2.1 cannot manage a Kafka cluster after it scales beyond `replicas`.
+
+`toLiveSystem` also refuses an even `replicas` on `FractalKafka` and an odd one on `FractalArtemis`, which the
+agent would refuse after the deploy.
+
+### Changed — refusals of the neutral managed-service settings
+
+`withHaLayout`, `withBackupPolicy`, `withMaintenanceWindow`, `withVersionLine` and a topic's message retention
+are still refused on the FractalCloud services, as before, except where an offer already translated one. Where
+the offer now has config keys for the same thing, the message names them.
+
 ## 3.5.0
 
 ### Deprecated — `WiitKaas` is renamed `FractalKaaS`

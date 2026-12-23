@@ -1,6 +1,6 @@
 /**
  * offers/fractal_cloud_storage.ts — the managed Storage services of the
- * FractalCloud provider (aria-agent-fractalcloud v0.1.0): Valkey, FerretDB,
+ * FractalCloud provider (aria-agent-fractalcloud v0.2.1): Valkey, FerretDB,
  * OpenSearch and MinIO object storage.
  *
  * Each runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own Live
@@ -9,25 +9,24 @@
  * `FRACTALCLOUD_SERVICE_CLUSTERS`) in a namespace of its own, invisible to the
  * customer (see `refuseUnusableCluster`). All five families are designated:
  * standalone is accepted. The managed profile below is the part of the agent's
- * profile its engine implements (aria-agent-fractalcloud v0.1.0, README
+ * profile its engine implements (aria-agent-fractalcloud v0.2.1, README
  * "Managed profile"):
  *
- * - Valkey and FerretDB: highly available over zones, backed up to the Live
- *   System's backup location once it has one, upgraded in a maintenance
- *   window;
+ * - Valkey, FerretDB and MinIO object storage: backed up to the Live System's
+ *   backup location once it has one, upgraded in a maintenance window;
  * - OpenSearch: highly available over zones (three nodes), but **not backed
- *   up** and not upgraded in a maintenance window;
- * - MinIO object storage: **not backed up**, not upgraded in a maintenance
- *   window, its servers not spread over zones.
+ *   up** and not upgraded in a maintenance window.
  *
- * Each runs its engine's default version line. The agent publishes no
- * parameter for any of it, so the managed-service settings are refused with
- * what the agent does instead (see `managedProfile`), except object storage's
- * server count.
+ * The SDK translates none of the managed-service settings, except object
+ * storage's server count: they are refused, naming the config keys that do the
+ * same where the agent publishes some (see `managedProfile`).
  *
  * Links are granted only when the agent runs with access control on
- * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
- * service keeps its engine's own access.
+ * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default); until then each service
+ * keeps its engine's own access.
+ *
+ * Valkey, FerretDB and OpenSearch can be published outside their cluster with
+ * `externalAccess` (see `refuseUnsafeExposure`).
  */
 import {defineOffer} from '../core';
 import type {LiveSystemComponent} from '../core';
@@ -46,6 +45,7 @@ import {
   refuseUnlessPlacedWithParent,
   refuseUnusableCluster,
 } from './fractal_cloud_rules';
+import {refuseUnsafeExposure} from './fractal_cloud_exposure';
 import {
   bucketLink,
   ferretDbLink,
@@ -62,6 +62,9 @@ import {BigData_PaaS_FractalDatalake} from './generated/big_data';
  * Consumers link with `KeyValueDbmsLink` (`accessMode` on the keys of
  * `keyPattern`, every key by default); with access control on, the agent
  * makes each consumer's workload identity a Valkey user limited to them.
+ *
+ * With `externalAccess`, an outside client connects with the credential of a
+ * component that links to this service (README, "Credentials").
  */
 export const FractalValkey = defineOffer<
   'Storage.KeyValueDbms',
@@ -71,10 +74,17 @@ export const FractalValkey = defineOffer<
   contract: Storage_PaaS_FractalValkey,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
+  neutral: managedProfile(Storage_PaaS_FractalValkey, {
+    ha: true,
+    backups: true,
+    maintenance: true,
+  }),
   incomingLinks: (settings, {from, target}) =>
     valkeyLink(settings, from, target),
-  validate: refuseUnusableCluster,
+  validate: (self, all) => {
+    refuseUnusableCluster(self, all);
+    refuseUnsafeExposure(self, all);
+  },
 });
 
 // ── Storage.DocumentDbms ─────────────────────────────────────────────────────
@@ -84,6 +94,9 @@ export const FractalValkey = defineOffer<
  * `DocumentDbmsLink`: FerretDB authorizes nothing narrower than every
  * database, so only `accessMode: 'readWrite'` is granted, and any other is
  * refused.
+ *
+ * With `externalAccess`, an outside client connects with the credential of a
+ * component that links to this service (README, "Credentials").
  */
 export const FractalFerretDb = defineOffer<
   'Storage.DocumentDbms',
@@ -93,10 +106,17 @@ export const FractalFerretDb = defineOffer<
   contract: Storage_PaaS_FractalFerretDb,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
+  neutral: managedProfile(Storage_PaaS_FractalFerretDb, {
+    ha: true,
+    backups: true,
+    maintenance: true,
+  }),
   incomingLinks: (settings, {from, target}) =>
     ferretDbLink(settings, from, target),
-  validate: refuseUnusableCluster,
+  validate: (self, all) => {
+    refuseUnusableCluster(self, all);
+    refuseUnsafeExposure(self, all);
+  },
 });
 
 // ── Storage.Search ───────────────────────────────────────────────────────────
@@ -138,6 +158,9 @@ const refuseOverlappingIndexPatterns = (
  * whose `access` and `indexPrefix` are translated. Two consumers whose
  * patterns may match one index are refused: the agent grants neither.
  *
+ * With `externalAccess`, an outside client connects with the credential of a
+ * component that links to this service (README, "Credentials").
+ *
  * The catalog lists `Storage.Search` as a CaaS component only, while this
  * offer is PaaS: it is selected on a `Search` at its default model (see
  * `DELIVERY_MODEL_EXEMPT_OFFERS`).
@@ -150,11 +173,16 @@ export const FractalOpenSearch = defineOffer<
   contract: Storage_PaaS_FractalOpenSearch,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: managedProfile({ha: true, backups: false, maintenance: false}),
+  neutral: managedProfile(Storage_PaaS_FractalOpenSearch, {
+    ha: true,
+    backups: false,
+    maintenance: false,
+  }),
   incomingLinks: (settings, {from, target}) =>
     openSearchLink(settings, from, target),
   validate: (self, all) => {
     refuseUnusableCluster(self, all);
+    refuseUnsafeExposure(self, all);
     refuseOverlappingIndexPatterns(self, all);
   },
 });
@@ -192,7 +220,11 @@ export const FractalObjectStorage = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...managedProfile({ha: false, backups: false, maintenance: false}),
+    ...managedProfile(Storage_PaaS_FractalObjectStorage, {
+      ha: false,
+      backups: true,
+      maintenance: true,
+    }),
     haLayout: haLayoutToReplicas(
       Storage_PaaS_FractalObjectStorage,
       'servers',
@@ -210,10 +242,9 @@ export const FractalObjectStorage = defineOffer<
  * A bucket in a `FractalObjectStorage` tenant or a `FractalDatalake`, which
  * it depends on.
  *
- * aria-agent-fractalcloud v0.1.0 gives bucket credentials only to its managed
- * Spark jobs (`FractalSparkJob`) of the bucket's own Live System, and it
- * refuses every Spark component, so in v0.1.0 no link to a bucket grants
- * anything. A link from any other component is refused. A Spark job links
+ * aria-agent-fractalcloud v0.2.1 gives bucket credentials only to the managed
+ * Spark jobs (`FractalSparkJob`) of the bucket's own Live System. A link from
+ * any other component is refused. A Spark job links
  * with `ObjectStorageLink` (`access: 'read' | 'write' | 'read-write'`, or
  * `accessMode` in the catalog's vocabulary, which is translated).
  */

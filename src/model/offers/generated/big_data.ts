@@ -1627,18 +1627,95 @@ export const BigData_PaaS_FractalDatalake = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
     bucketName: {type: 'string', required: false},
+    /** the CPU each MinIO server requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size; a tenant of fewer than four servers is not highly available, and gets neither the default nor the keep, only the size its keys set */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '1',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each MinIO server requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; unset on a running component, the size it runs with is kept, and removing it keeps the current size; a tenant of fewer than four servers is not highly available, and gets neither the default nor the keep, only the size its keys set; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '4Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
     requestAutoCert: {type: 'boolean', required: false, default: false},
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]{8}T[0-9]{6}Z'},
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed) */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
     servers: {type: 'integer', required: false, default: 4},
     storageClass: {type: 'string', required: false},
     tenantName: {type: 'string', required: false},
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '2025',
+      values: ['2025'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -1657,7 +1734,7 @@ export const BigData_PaaS_FractalMlflow = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -1665,6 +1742,9 @@ export const BigData_PaaS_FractalMlflow = {
   ],
   params: {
     artifactRoot: {type: 'string', required: false},
+    cpu: {type: 'string', required: false, default: '100m'},
+    memory: {type: 'string', required: false, default: '512Mi'},
+    memoryLimit: {type: 'string', required: false, default: '2Gi'},
     trackingUri: {type: 'string', required: false},
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
@@ -1683,7 +1763,7 @@ export const BigData_PaaS_FractalSparkCluster = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -1708,14 +1788,14 @@ export const BigData_PaaS_FractalSparkJob = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [
         {
-          fix: 'Set artifactUri to the URL of the Python wheel the job runs, or jarUri to the jar and mainClass to its main class.',
+          fix: 'Set exactly one of artifactUri (the Python wheel the job runs), mainApplicationFile (a .py or .jar file of its image) or jarUri (the jar, with mainClass its main class).',
           id: 'job-artifact',
-          keys: ['jarUri', 'artifactUri'],
+          keys: ['jarUri', 'artifactUri', 'mainApplicationFile'],
           kind: 'anyOf',
           message: 'The job does not say what to run.',
         },
@@ -1730,13 +1810,17 @@ export const BigData_PaaS_FractalSparkJob = {
       values: ['python_wheel'],
       valuesLevel: 'warn',
     },
-    /** the URL of the Python wheel the job runs, wrapped into an image by the agent */
+    /** the pure-Python wheel the job runs, wrapped into an image by the agent: an OCI artifact pushed with oras push --artifact-type application/vnd.python.wheel.v1+layer, oci://<registry>/<repository>@sha256:<its manifest digest>, or where the agent allows it the https URL of the wheel ending with #sha256=<the wheel's SHA-256> */
     artifactUri: {type: 'string', required: false},
+    /** the short name of the environment secret (one of environmentSecretShortNames) the job's image or wheel is read from its registry with */
+    containerImageCredentials: {type: 'string', required: false},
     /** the short names of the environment secrets this component may read */
     environmentSecretShortNames: {type: 'array', required: false},
     image: {type: 'string', required: false, default: 'apache/spark:3.5.0'},
     /** the jar the job runs, when it does not run a Python wheel from artifactUri */
     jarUri: {type: 'string', required: false},
+    /** the file of the job's image the job runs (local:///<path>): a .py file runs as Python, a .jar as a Scala/Java jar with its mainClass */
+    mainApplicationFile: {type: 'string', required: false},
     /** the main class of the jar in jarUri */
     mainClass: {type: 'string', required: false, default: ''},
     /** the Python package the wheel installs */
@@ -1746,12 +1830,14 @@ export const BigData_PaaS_FractalSparkJob = {
       derived: {note: 'the component id, with - read as _'},
     },
     schedule: {type: 'string', required: false, default: ''},
-    /** the Spark image the wheel is installed on */
+    /** the Spark image the wheel runs on, pinned by digest (…@sha256:<64 hex>) */
     sparkBaseImage: {
       type: 'string',
       required: false,
       derived: {note: "the agent's pinned Spark base image"},
     },
+    /** the Spark the job's image runs, when it is not built FROM a published Spark base image (which says its own) */
+    sparkVersion: {type: 'string', required: false},
   },
 } as const satisfies OfferContract;
 
@@ -1761,14 +1847,90 @@ export const BigData_PaaS_FractalSparkPlatform = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
     },
   ],
   params: {
+    /** the CPU each of the Spark operator's controller and webhook requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '100m',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** the memory each of the Spark operator's controller and webhook requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; unset on a running component, the size it runs with is kept, and removing it keeps the current size; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '256Mi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
+    /** the number of replicas, from 2 to 5 */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 5, minimum: 2},
+    },
     webhookEnabled: {type: 'boolean', required: false, default: true},
+  },
+} as const satisfies OfferContract;
+
+export const BigData_PaaS_FractalSparkSQLEndpoint = {
+  offerType: 'BigData.PaaS.FractalSparkSQLEndpoint',
+  serviceTypes: ['BigData.PaaS.SparkSQLEndpoint'],
+  declaredBy: [
+    {
+      agentId: 'aria-agent-fractalcloud',
+      agentVersion: 'v0.2.1',
+      contractSchemaVersion: '2.0',
+      provider: 'FractalCloud',
+      parameterRules: [
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
+    },
+  ],
+  params: {
+    /** the CPU the server requests, which is also the number of threads queries run on */
+    cpu: {type: 'string', required: false, default: '1'},
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** the memory of the server, three fifths of it the heap queries run in */
+    memory: {type: 'string', required: false, default: '4Gi'},
   },
 } as const satisfies OfferContract;
 
@@ -1778,15 +1940,134 @@ export const BigData_PaaS_FractalUnityCatalog = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** the CPU each PostgreSQL instance of the catalog's database (not the catalog server) requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '500m',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each PostgreSQL instance of the catalog's database (not the catalog server) requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; a quarter of it is PostgreSQL's shared buffers; unset on a running component, the size it runs with is kept, and removing it keeps the current size; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '1Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
+    /** the number of replicas, from 2 to 5 */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 5, minimum: 2},
+    },
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {
+        pattern: '[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?/[0-9]{8}T[0-9]{6}',
+      },
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed) */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
     /** the name of the server's objects; the component's by default */
     serverName: {type: 'string', required: false},
+    /** the size of each PostgreSQL instance's volume (e.g. 50Gi), at most 2Ti; a larger size grows the volumes where the storage class can expand them, a smaller one is refused, and removing it keeps the current size */
+    storage: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]+(Mi|Gi|Ti)'},
+    },
     /** the buckets of that MinIO whose tables the server vends credentials for */
     storageBuckets: {type: 'array', required: false},
     /** the Secret in the server's namespace holding accessKey and secretKey of the MinIO user the server vends credentials as */
@@ -1799,6 +2080,20 @@ export const BigData_PaaS_FractalUnityCatalog = {
     storageEndpoint: {type: 'string', required: false},
     /** the region of that endpoint */
     storageRegion: {type: 'string', required: false, default: 'us-east-1'},
+    /** how the server's consumers get their Unity Catalog tokens under access control: sts, each exchanges its workload token; minted, the engine mints each linked consumer's token and keeps it in the Secret uc-<server>-<consumer> of the consumer's namespace (keys token, uri, expiresAt), renewed before it expires; only a component linking to the server itself gets one, and its component ID must be a DNS label. Changing it on a running server restarts the server at once, outside any maintenance window, grants the consumers under the new mode and revokes them under the old one */
+    tokenMode: {
+      type: 'string',
+      required: false,
+      default: 'sts',
+      constraints: {pattern: '(sts|minted)'},
+    },
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '0.7',
+      values: ['0.7'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -1815,7 +2110,7 @@ export const BigData_PaaS_FractalUnityCatalogTable = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],

@@ -1,6 +1,6 @@
 /**
  * offers/fractal_cloud_big_data.ts — the managed BigData services of the
- * FractalCloud provider (aria-agent-fractalcloud v0.1.0): a MinIO datalake,
+ * FractalCloud provider (aria-agent-fractalcloud v0.2.1): a MinIO datalake,
  * Unity Catalog and its tables, Spark and MLflow.
  *
  * The datalake runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own
@@ -13,15 +13,11 @@
  * `refuseWithoutOwnCluster`).
  *
  * Links are granted only when the agent runs with access control on
- * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
- * service keeps its engine's own access.
+ * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default); until then each service
+ * keeps its engine's own access.
  *
- * **aria-agent-fractalcloud v0.1.0 refuses every Spark component**
- * (`FractalSparkPlatform`, `FractalSparkCluster`, `FractalSparkJob`,
- * `FractalMlflow`): its Spark operator is not yet safe on a cluster several
- * customers share, so it installs nothing and reports why. The offers are here
- * so a Live System can declare them now; they deploy once the agent serves
- * them, with no SDK change.
+ * A Spark job (`FractalSparkJob`) also needs the registry settings of the
+ * platform's operator: without them it runs nothing.
  */
 import {defineOffer} from '../core';
 import type {ContractConfig} from './contract/contract_config';
@@ -47,6 +43,7 @@ import {
   refuseWithoutOwnCluster,
   refuseUnusableCluster,
 } from './fractal_cloud_rules';
+import {refuseUnsafeExposure} from './fractal_cloud_exposure';
 import {unityCatalogLink, unityCatalogTableLink} from './fractal_cloud_links';
 
 // ── BigData.Datalake ─────────────────────────────────────────────────────────
@@ -55,8 +52,8 @@ import {unityCatalogLink, unityCatalogTableLink} from './fractal_cloud_links';
  * erasure-coded over their volumes. `withHaLayout` sets the server count; the
  * agent does not promise to place them over zones, so `spreadZones: true` is
  * refused. Its buckets are `FractalObjectStorageBucket` components depending
- * on it. aria-agent-fractalcloud v0.1.0 does **not back it up** and does not
- * upgrade it in a maintenance window.
+ * on it. It is backed up to its Live System's backup location once it has one,
+ * and upgraded in a maintenance window (aria-agent-fractalcloud v0.2.1).
  */
 export const FractalDatalake = defineOffer<
   'BigData.Datalake',
@@ -67,7 +64,11 @@ export const FractalDatalake = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...managedProfile({ha: false, backups: false, maintenance: false}),
+    ...managedProfile(BigData_PaaS_FractalDatalake, {
+      ha: false,
+      backups: true,
+      maintenance: true,
+    }),
     haLayout: haLayoutToReplicas(
       BigData_PaaS_FractalDatalake,
       'servers',
@@ -95,6 +96,10 @@ const UNITY_CATALOG_STORAGE = [
  *
  * `storageBuckets`, `storageEndpoint` and `storageCredentialsSecret` (the
  * MinIO the cataloged tables are stored in) are set together, or none.
+ *
+ * With `externalAccess`, an outside client connects with the credential of a
+ * component that links to the server; with `tokenMode: 'minted'`, a link to a
+ * table alone gets none (README, "Credentials").
  */
 export const FractalUnityCatalog = defineOffer<
   'BigData.DataCatalog',
@@ -104,7 +109,11 @@ export const FractalUnityCatalog = defineOffer<
   contract: BigData_PaaS_FractalUnityCatalog,
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
-  neutral: managedProfile({ha: true, backups: true, maintenance: true}),
+  neutral: managedProfile(BigData_PaaS_FractalUnityCatalog, {
+    ha: true,
+    backups: true,
+    maintenance: true,
+  }),
   incomingLinks: (settings, {from, target}) =>
     unityCatalogLink(settings, from, target),
   validate: (self, all, config) => {
@@ -118,6 +127,7 @@ export const FractalUnityCatalog = defineOffer<
       );
     }
     refuseWithoutOwnCluster(self, all);
+    refuseUnsafeExposure(self, all);
   },
 });
 
@@ -144,11 +154,8 @@ export const FractalUnityCatalogTable = defineOffer<
   },
 });
 
-// ── Spark (refused by aria-agent-fractalcloud v0.1.0) ─────────────────────────
-/**
- * The managed Spark platform (the Spark operator). Refused by
- * aria-agent-fractalcloud v0.1.0; see this file's header.
- */
+// ── Spark ────────────────────────────────────────────────────────────────────
+/** The managed Spark platform (the Spark operator). */
 export const FractalSparkPlatform = defineOffer<
   'BigData.DistributedDataProcessing',
   ContractConfig<typeof BigData_PaaS_FractalSparkPlatform>
@@ -158,7 +165,11 @@ export const FractalSparkPlatform = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...managedProfile({ha: false, backups: false, maintenance: false}),
+    ...managedProfile(BigData_PaaS_FractalSparkPlatform, {
+      ha: false,
+      backups: false,
+      maintenance: false,
+    }),
     workspaceName: unsupported('the platform has no workspace to name'),
   },
   validate: refuseWithoutOwnCluster,
@@ -169,8 +180,7 @@ const SIZED_BY_DRIVER_AND_EXECUTORS =
 
 /**
  * The driver and executors a Spark job runs with, on a `FractalSparkPlatform`
- * it depends on. Refused by aria-agent-fractalcloud v0.1.0; see this file's
- * header.
+ * it depends on.
  */
 export const FractalSparkCluster = defineOffer<
   'BigData.ComputeCluster',
@@ -202,10 +212,10 @@ export const FractalSparkCluster = defineOffer<
 
 /**
  * A Spark job on a `FractalSparkCluster` it depends on: a jar (`jarUri` and
- * `mainClass`). The contract also takes a Python wheel (`artifactUri`), but
- * the agent's Spark job engine gets no registry credential to build its image,
- * so a wheel-wrapped job is refused: use a jar. Refused by
- * aria-agent-fractalcloud v0.1.0 in any form; see this file's header.
+ * `mainClass`). The contract also takes a Python wheel (`artifactUri`): the
+ * agent refuses an https one, and takes an OCI one only where the platform's
+ * operator has turned that on. Either form needs the operator's registry
+ * settings (see this file's header).
  */
 export const FractalSparkJob = defineOffer<
   'BigData.DataProcessingJob',
@@ -230,10 +240,7 @@ export const FractalSparkJob = defineOffer<
 });
 
 // ── BigData.MlExperiment ─────────────────────────────────────────────────────
-/**
- * A managed MLflow tracking server. Refused by aria-agent-fractalcloud
- * v0.1.0; see this file's header.
- */
+/** A managed MLflow tracking server. */
 export const FractalMlflow = defineOffer<
   'BigData.MlExperiment',
   ContractConfig<typeof BigData_PaaS_FractalMlflow>

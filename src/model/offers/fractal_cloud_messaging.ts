@@ -1,6 +1,6 @@
 /**
  * offers/fractal_cloud_messaging.ts — the managed Messaging services of the
- * FractalCloud provider (aria-agent-fractalcloud v0.1.0): Kafka and ActiveMQ
+ * FractalCloud provider (aria-agent-fractalcloud v0.2.1): Kafka and ActiveMQ
  * Artemis, with their topics and queues.
  *
  * Each broker runs on a `NetworkAndCompute.PaaS.Kubernetes` cluster of its own
@@ -10,13 +10,16 @@
  * customer (see `refuseUnusableCluster`); each topic or queue depends on
  * exactly one broker of its own Live System and runs in its broker's namespace.
  * Both families are designated: standalone is accepted. Both brokers are
- * highly available over zones,
- * and **neither is backed up**; Artemis is upgraded in a maintenance window,
- * Kafka is not (aria-agent-fractalcloud v0.1.0, README "Managed profile").
+ * highly available over zones. Kafka is backed up to its Live System's backup
+ * location once it has one; Artemis is **not backed up**
+ * (aria-agent-fractalcloud v0.2.1, README "Managed profile").
  *
  * Links are granted only when the agent runs with access control on
- * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
- * broker keeps its engine's own access.
+ * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default); until then each broker
+ * keeps its engine's own access.
+ *
+ * Either broker can be published outside its cluster with `externalAccess`
+ * (see `refuseUnsafeExposure`).
  */
 import {defineOffer} from '../core';
 import type {ContractConfig} from './contract/contract_config';
@@ -30,9 +33,15 @@ import {
 import {toContractKey, unsupported, unsupportedUnless} from './neutral_rules';
 import {
   managedProfile,
+  refuseReplicaParity,
   refuseUnlessPlacedWithParent,
   refuseUnusableCluster,
 } from './fractal_cloud_rules';
+import {
+  refuseUnsafeExposure,
+  refuseUnusableKafkaNames,
+} from './fractal_cloud_exposure';
+import {refuseUnusableBrokers} from './fractal_kafka_brokers';
 import {artemisBrokerLink, artemisDestinationLink} from './fractal_cloud_links';
 
 /** The Broker settings both brokers share, whatever their managed profile. */
@@ -46,10 +55,19 @@ const BROKER_RULES = {
  * Managed Kafka (Strimzi, KRaft): three brokers over zones. Topics are
  * `FractalKafkaTopic` components depending on it.
  *
- * aria-agent-fractalcloud v0.1.0 has no access control for its Kafka, with
- * access control on or off: a link to the cluster or a topic grants nothing,
- * and nothing here limits which workloads reach the brokers. Links are kept as
- * written.
+ * With access control on, a consumer linking to a topic is granted its link's
+ * `access` on that topic, over mutual TLS; a link to the cluster itself grants
+ * nothing. Links are kept as written.
+ *
+ * With `externalAccess`, the first of `externalNames` is the bootstrap name and
+ * each broker advertises a sibling of it (`kafka.example.net`:
+ * `kafka-3.example.net`), which needs its own DNS record. An outside client
+ * connects with the credential of a component that links to a topic (README,
+ * "Credentials").
+ *
+ * `replicas` is odd. `brokers`, although the contract allows more, is refused
+ * unless it is left out, 0 or equal to `replicas` (3 when not set): the current
+ * agent cannot manage a cluster after it scales.
  */
 export const FractalKafka = defineOffer<
   'Messaging.Broker',
@@ -60,16 +78,29 @@ export const FractalKafka = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...managedProfile({ha: true, backups: false, maintenance: false}),
+    ...managedProfile(Messaging_PaaS_FractalKafka, {
+      ha: true,
+      backups: true,
+      maintenance: true,
+    }),
     ...BROKER_RULES,
   },
-  validate: refuseUnusableCluster,
+  validate: (self, all) => {
+    refuseUnusableCluster(self, all);
+    refuseUnsafeExposure(self, all);
+    refuseUnusableKafkaNames(self);
+    refuseReplicaParity('odd', 'a Kafka controller quorum is odd')(self);
+    refuseUnusableBrokers(self);
+  },
 });
 
 /**
  * Managed ActiveMQ Artemis: three primary/backup pairs. Access is granted per
  * queue and topic (`FractalArtemisQueue`, `FractalArtemisTopic`); a link to
- * the broker grants nothing, so it is refused.
+ * the broker grants nothing, so it is refused. `replicas` is even.
+ *
+ * With `externalAccess`, an outside client connects with the credential of a
+ * component that links to a queue or a topic (README, "Credentials").
  */
 export const FractalArtemis = defineOffer<
   'Messaging.Broker',
@@ -80,12 +111,20 @@ export const FractalArtemis = defineOffer<
   provider: 'FractalCloud',
   deliveryModel: 'PaaS',
   neutral: {
-    ...managedProfile({ha: true, backups: false, maintenance: true}),
+    ...managedProfile(Messaging_PaaS_FractalArtemis, {
+      ha: true,
+      backups: false,
+      maintenance: true,
+    }),
     ...BROKER_RULES,
   },
   incomingLinks: (settings, {from, target}) =>
     artemisBrokerLink(settings, from, target),
-  validate: refuseUnusableCluster,
+  validate: (self, all) => {
+    refuseUnusableCluster(self, all);
+    refuseUnsafeExposure(self, all);
+    refuseReplicaParity('even', 'Artemis runs primary/backup pairs')(self);
+  },
 });
 
 // ── Messaging.MessagingEntity ────────────────────────────────────────────────
@@ -109,7 +148,7 @@ export const FractalKafkaTopic = defineOffer<
     ),
     maxDeliveryAttempts: unsupported('Kafka has no delivery-attempt limit'),
     messageRetentionHours: unsupported(
-      'the agent sets no retention on a topic',
+      "the SDK does not translate it: set the offer's retentionMs config key, in milliseconds",
     ),
   },
   validate: refuseUnlessPlacedWithParent('topic', 'Kafka cluster', [

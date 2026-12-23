@@ -526,10 +526,31 @@ export const Messaging_PaaS_FractalArtemis = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
@@ -538,7 +559,52 @@ export const Messaging_PaaS_FractalArtemis = {
       required: false,
       constraints: {pattern: '[a-z0-9](?:[-a-z0-9]{0,38}[a-z0-9])?'},
     },
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
     memory: {type: 'string', required: false, default: '1Gi'},
+    /** the number of replicas, from 6 to 12, even */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 6,
+      constraints: {maximum: 12, minimum: 6},
+    },
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '2.57',
+      values: ['2.57'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -555,7 +621,7 @@ export const Messaging_PaaS_FractalArtemisQueue = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -576,7 +642,7 @@ export const Messaging_PaaS_FractalArtemisTopic = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -597,14 +663,140 @@ export const Messaging_PaaS_FractalKafka = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** The brokers in all, at least the controller quorum (HA.Replicas) and at most 15; needs high availability. Unset or 0: the quorum for a cluster that never scaled; a scaled cluster keeps the brokers it has (or the target of a scale-in it is running). Scaling in takes an explicit value. */
+    brokers: {type: 'integer', required: false},
     clusterName: {type: 'string', required: false},
+    /** the CPU each broker requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '2',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each broker requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; half of it, at most 8Gi, is the broker's heap; unset on a running component, the size it runs with is kept, and removing it keeps the current size; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '8Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
+    /** the number of replicas, from 3 to 9, odd; set when the service is created, and refused when it differs on a running one */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 3,
+      constraints: {maximum: 9, minimum: 3},
+    },
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]{8}T[0-9]{6}Z'},
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed). An agent outage of more than an hour, right as a Kafka restore finishes, may run it again */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
+    /** the size of each broker's volume (e.g. 50Gi), at most 2Ti; a larger size grows the volumes where the storage class can expand them, a smaller one is refused, and removing it keeps the current size */
+    storage: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]+(Mi|Gi|Ti)'},
+    },
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '4.3',
+      values: ['4.2', '4.3'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -621,7 +813,7 @@ export const Messaging_PaaS_FractalKafkaTopic = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -629,7 +821,10 @@ export const Messaging_PaaS_FractalKafkaTopic = {
   ],
   params: {
     partitions: {type: 'integer', required: false, default: 1},
-    replicas: {type: 'integer', required: false, default: 1},
+    /** unset: the Kafka cluster's replication factor (1 without high availability); at least that factor on a highly available cluster */
+    replicas: {type: 'integer', required: false},
+    /** how long the topic keeps a record, in milliseconds; unset: 7 days (604800000). At least 60000 (1 minute). Below 7 days the topic's segments roll as often, so a record is deleted about one retention period (plus Kafka's 5-minute retention check) after it expires */
+    retentionMs: {type: 'integer', required: false},
   },
 } as const satisfies OfferContract;
 
