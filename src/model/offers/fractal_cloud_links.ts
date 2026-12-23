@@ -1,6 +1,6 @@
 /**
  * offers/fractal_cloud_links.ts — the link settings the FractalCloud offers'
- * agent (aria-agent-fractalcloud v0.1.0) reads from the links made to its
+ * agent (aria-agent-fractalcloud v0.2.1) reads from the links made to its
  * components, as each offer's incoming-link rule (`IncomingLinkRule`).
  *
  * The agent grants nothing to a link it cannot read, and says so only in the
@@ -14,7 +14,7 @@
  * to a consumer outside the service's own Live System.
  *
  * Links are granted only when the agent runs with access control on
- * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default in v0.1.0); until then each
+ * (`FRACTALCLOUD_ACCESS_ENABLED`, off by default); until then each
  * service keeps its engine's own access. These rules still refuse what the
  * agent refuses once access control is on.
  */
@@ -41,8 +41,8 @@ const refuse = (
  * Refuse a link to a component of another Live System (a `referenceTo`
  * target), then apply `rule`. The agent grants nothing to a consumer outside
  * the service's own Live System, and Valkey and FerretDB admit no client from
- * one even with access control off (aria-agent-fractalcloud v0.1.0, README
- * "Access"), so such a link would build and deploy while granting nothing.
+ * one even with access control off (aria-agent-fractalcloud v0.2.1), so such
+ * a link would build and deploy while granting nothing.
  */
 const ownLiveSystemOnly =
   (rule: IncomingLinkRule): IncomingLinkRule =>

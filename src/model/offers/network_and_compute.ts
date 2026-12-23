@@ -18,6 +18,7 @@ import {
   ociShape,
 } from './vm_sizes';
 import {toContractKey, unsupported} from './neutral_rules';
+import {refuseUnusableServiceProject} from './fractal_kaas_rules';
 import {
   NetworkAndCompute_CaaS_OpenshiftIpAddressPool,
   NetworkAndCompute_CaaS_OpenshiftSecurityGroup,
@@ -644,6 +645,15 @@ export const ArubaKaas = defineOffer<
  * Kubernetes version is the neutral `withKubernetesVersion`; the agent sizes
  * the cluster with its control plane and worker settings, and has no node pools
  * or network policy provider to set.
+ *
+ * `serviceProject` builds the cluster as the one cluster of a service, in an
+ * OpenStack project of its own (`fc-svc-<serviceProject>`) with that service's
+ * quotas and a network from the environment's IPAM. It is a lower-case DNS
+ * label of 2 to 22 characters, and **fixed after creation**: it cannot be
+ * changed, and a cluster built without it cannot get it later. A service has
+ * one cluster: a second one naming the same service is refused. The agent also
+ * refuses the setting unless its operator has enabled service projects and set
+ * quotas for that service.
  */
 export const FractalKaaS = defineOffer<
   'NetworkAndCompute.ContainerPlatform',
@@ -668,6 +678,7 @@ export const FractalKaaS = defineOffer<
     NetworkAndCompute_PaaS_Kubernetes_WIIT.offerType,
     'WIIT',
   ),
+  validate: refuseUnusableServiceProject,
 });
 
 /**

@@ -967,18 +967,18 @@ describe('the managed-service settings on FractalCloud offers', () => {
   });
 
   it.each([
-    ['withHaLayout', {replicas: 3}, 'a fixed high-availability layout'],
+    ['withHaLayout', {replicas: 3}, "set the offer's replicas config key"],
     [
       'withBackupPolicy',
       {schedule: '0 1 * * *', retentionDays: 14},
-      "backs the service up on a fixed schedule to its Live System's backup location",
+      "set the offer's backupSchedule and backupRetentionDays config keys",
     ],
     [
       'withMaintenanceWindow',
       {start: '0 2 * * 0', durationHours: 2},
-      'a fixed maintenance window',
+      "set the offer's maintenanceWindow and maintenanceWindowHours config keys",
     ],
-    ['withVersionLine', '9.1', "the engine's default version line"],
+    ['withVersionLine', '9.1', "set the offer's versionChannel config key"],
   ] as const)('FractalValkey refuses %s: %s', (setter, value, why) => {
     const cluster = platform();
     const node = KeyValueDbms({id: 'service'}) as unknown as Record<
@@ -1007,7 +1007,7 @@ describe('the managed-service settings on FractalCloud offers', () => {
       {start: '0 2 * * 0', durationHours: 2},
       'the agent does not upgrade the service in a maintenance window',
     ],
-    ['withHaLayout', {replicas: 3}, 'a fixed high-availability layout'],
+    ['withHaLayout', {replicas: 3}, "set the offer's replicas config key"],
   ] as const)(
     'FractalOpenSearch refuses %s without promising it',
     (setter, value, why) => {

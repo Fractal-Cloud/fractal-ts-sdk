@@ -1,6 +1,6 @@
 {
   "agentId": "aria-agent-wiit",
-  "agentVersion": "v0.1.0",
+  "agentVersion": "v0.2.0",
   "offers": [
     {
       "aliasOfOfferType": null,
@@ -203,6 +203,11 @@
           "type": "string"
         },
         {
+          "description": "the self-hosted authoritative DNS this (management) cluster serves for a delegated subdomain, when the cloud has no Designate: {\"delegatedDomain\", \"public\", \"allowedCidrs\", \"secondary\": {\"nameServer\", \"addresses\"}, \"slots\": [{\"name\", \"projectId\", \"userId\", \"agentCidrs\"}]}; ns1-3 take the first three Service addresses",
+          "key": "authoritativeDns",
+          "type": "object"
+        },
+        {
           "default": "AZ1,AZ2,AZ3",
           "description": "comma-separated availability zones the nodes are spread over",
           "key": "availabilityZones",
@@ -232,14 +237,14 @@
           "type": "string"
         },
         {
-          "description": "the Glance image (name or ID) of the Talos OpenStack disk image; fixed after creation",
+          "description": "the Glance image (name or ID) of the Talos OpenStack disk image; its bytes must be the image pinned for talosVersion; after creation it changes only together with a talosVersion upgrade",
           "key": "image",
           "required": true,
           "type": "string"
         },
         {
           "default": "v1.37.1",
-          "description": "the Kubernetes release",
+          "description": "the Kubernetes release; raising it, by at most one minor, upgrades a running cluster one node at a time, cordoned and drained; lowering it is refused",
           "key": "kubernetesVersion",
           "type": "string"
         },
@@ -296,10 +301,21 @@
           "type": "boolean"
         },
         {
+          "description": "build the cluster as the one cluster of this service (a lowercase DNS label, e.g. kafka) in an OpenStack project of its own, fc-svc-<serviceProject>, created or adopted by the agent, with the service's explicit quotas and its network from the environment's IPAM; a second cluster naming the same service is refused; fixed after creation",
+          "key": "serviceProject",
+          "type": "string"
+        },
+        {
           "default": "v1.14.4",
-          "description": "the Talos release of the image",
+          "description": "the Talos release the nodes run; only releases with a pinned image are accepted. Raising it upgrades a running cluster one node at a time, cordoned and drained (set image to the new release's image with it); lowering it is refused",
           "key": "talosVersion",
           "type": "string"
+        },
+        {
+          "default": false,
+          "description": "pause a version upgrade in progress: no further node is taken out, a node being drained is put back, a node already upgrading is finished",
+          "key": "upgradeHold",
+          "type": "boolean"
         },
         {
           "description": "what happens to the cluster's persistent volumes (the Cinder volumes its CSI driver made) when the cluster is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise); in production a cluster that keeps them cannot be switched to Delete",
@@ -371,7 +387,7 @@
           "type": "string"
         },
         {
-          "description": "the domain the zone is authoritative for (e.g. example.com); fixed after creation",
+          "description": "the domain the zone is authoritative for (e.g. example.com); fixed after creation. Without Designate, a name strictly below the environment's DNS slot, served as a subtree of the slot zone",
           "key": "domainName",
           "required": true,
           "type": "string"

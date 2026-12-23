@@ -37,8 +37,10 @@
  */
 import type {LiveSystemComponent} from '../core';
 import type {NeutralRule} from '../neutral_rule';
+import {isSecretRef} from '../secret';
 import {offerTypeEntry} from '../offer_type_registry';
 import {unsupported} from './neutral_rules';
+import type {OfferContract} from './contract/offer_contract';
 
 /**
  * The offer type of the cluster a FractalCloud service runs on when it has one
@@ -50,50 +52,108 @@ import {unsupported} from './neutral_rules';
 export const FRACTAL_CLOUD_CLUSTER_TYPE = 'NetworkAndCompute.PaaS.Kubernetes';
 
 /**
- * The managed-service settings of a service, refused with what its agent
- * actually does (aria-agent-fractalcloud v0.1.0, README "Managed profile"):
- * the agent publishes no parameter for any of them, and does not give every
- * service each part of the profile. A refusal never claims a backup, a
- * maintenance window or a highly available layout the service does not get.
+ * The managed-service settings of a service, which the SDK does not translate
+ * for any of them. Each is refused: naming the config keys of the offer that do
+ * the same, when its contract publishes some; otherwise with what the agent does
+ * (aria-agent-fractalcloud v0.2.1, README "Managed profile"). A refusal never
+ * claims a backup, a maintenance window or a highly available layout the service
+ * does not get.
  *
- * - `ha`: the agent runs the service highly available across zones;
+ * - `ha`: the agent runs the service highly available;
  * - `backups`: it backs the service up to its Live System's backup location;
  * - `maintenance`: it upgrades the service in a maintenance window.
- *
- * Every service runs its engine's default version line.
  */
-export const managedProfile = ({
-  ha,
-  backups,
-  maintenance,
-}: {
-  readonly ha: boolean;
-  readonly backups: boolean;
-  readonly maintenance: boolean;
-}): Readonly<Record<string, NeutralRule>> => ({
-  haLayout: unsupported(
-    ha
-      ? 'the agent runs the service with a fixed high-availability layout and publishes no parameter for it'
-      : 'the agent does not run the service highly available and publishes no parameter for it',
-  ),
-  backupPolicy: unsupported(
-    backups
-      ? "the agent backs the service up on a fixed schedule to its Live System's backup location and publishes no parameter for it"
-      : 'the agent does not back the service up: nothing of it is backed up, and no parameter turns backups on',
-  ),
-  maintenanceWindow: unsupported(
-    maintenance
-      ? 'the agent upgrades the service in a fixed maintenance window and publishes no parameter for it'
-      : 'the agent does not upgrade the service in a maintenance window and publishes no parameter for one',
-  ),
-  versionLine: unsupported(
-    "the agent runs the engine's default version line and publishes no parameter for it",
-  ),
-});
+export const managedProfile = (
+  contract: OfferContract,
+  {
+    ha,
+    backups,
+    maintenance,
+  }: {
+    readonly ha: boolean;
+    readonly backups: boolean;
+    readonly maintenance: boolean;
+  },
+): Readonly<Record<string, NeutralRule>> => {
+  const refused = (keys: readonly string[], otherwise: string): NeutralRule => {
+    const published = keys.filter(key => Object.hasOwn(contract.params, key));
+    return unsupported(
+      published.length === 0
+        ? otherwise
+        : `the SDK does not translate it: set the offer's ${published.join(' and ')} ` +
+            `config key${published.length === 1 ? '' : 's'} instead`,
+    );
+  };
+  return {
+    haLayout: refused(
+      ['replicas'],
+      ha
+        ? 'the agent runs the service with a fixed high-availability layout and publishes no parameter for it'
+        : 'the agent does not run the service highly available and publishes no parameter for it',
+    ),
+    backupPolicy: refused(
+      ['backupSchedule', 'backupRetentionDays'],
+      backups
+        ? "the agent backs the service up on a fixed schedule to its Live System's backup location and publishes no parameter for it"
+        : 'the agent does not back the service up: nothing of it is backed up, and no parameter turns backups on',
+    ),
+    maintenanceWindow: refused(
+      ['maintenanceWindow', 'maintenanceWindowHours'],
+      maintenance
+        ? 'the agent upgrades the service in a fixed maintenance window and publishes no parameter for it'
+        : 'the agent does not upgrade the service in a maintenance window and publishes no parameter for one',
+    ),
+    versionLine: refused(
+      ['versionChannel'],
+      "the agent runs the engine's default version line and publishes no parameter for it",
+    ),
+  };
+};
 
 const refuse = (self: LiveSystemComponent, why: string): never => {
   throw new Error(`Live component '${self.id}': ${why}.`);
 };
+
+/**
+ * Refuse a value of `key` that is set and is not a whole number: a count
+ * compared as `NaN` would pass every comparison made with it.
+ */
+export const refuseUnlessWholeNumber = (
+  self: LiveSystemComponent,
+  key: string,
+): void => {
+  const value = self.parameters[key];
+  if (value !== undefined && !Number.isInteger(value)) {
+    refuse(self, `${key} must be a whole number: write one, or remove it`);
+  }
+};
+
+/**
+ * Refuse a `replicas` of the other parity, which the agent refuses after the
+ * deploy (aria-agent-fractalcloud v0.2.1): `requirement` says why. A service
+ * that sets none keeps the agent's default.
+ */
+export const refuseReplicaParity =
+  (parity: 'odd' | 'even', requirement: string) =>
+  (self: LiveSystemComponent): void => {
+    const replicas = self.parameters.replicas;
+    if (self.reference !== undefined || replicas === undefined) {
+      return;
+    }
+    if (isSecretRef(replicas)) {
+      refuse(
+        self,
+        'replicas cannot be an environment-secret reference: it is checked when the Live System is built, so write the value',
+      );
+    }
+    refuseUnlessWholeNumber(self, 'replicas');
+    if (Math.abs((replicas as number) % 2) !== (parity === 'odd' ? 1 : 0)) {
+      refuse(
+        self,
+        `replicas is ${String(replicas)}, and ${requirement}: set an ${parity} replicas, or remove it`,
+      );
+    }
+  };
 
 /**
  * Whether `type` is a `ContainerPlatform` other than the cluster a FractalCloud
@@ -185,6 +245,12 @@ export const refuseWithoutOwnCluster = (
   refuseReferenceCluster(self, own);
 };
 
+/** Whether the component reaches a cluster of its own, not a designated one. */
+export const runsOnOwnCluster = (
+  self: LiveSystemComponent,
+  all: readonly LiveSystemComponent[],
+): boolean => reachCluster(self, all).own !== undefined;
+
 /**
  * Refuse a link to a component on a designated cluster: its consumer runs
  * elsewhere, and there are no cross-cluster credentials to grant it yet.
@@ -243,8 +309,8 @@ export const refuseUnusableCluster = (
  * agent refuses more than one parent and a parent of another Live System; with
  * none it fails later, having nothing to place the sub-entity on, so the SDK
  * refuses that too. The agent has no such check for a bucket (only its
- * engine's tenant types) or for the Spark components, which it refuses
- * outright; those rules are the SDK's own.
+ * engine's tenant types), so that rule is the SDK's own. The SDK applies the
+ * same rule to the Spark components.
  */
 export const refuseUnlessOneParent =
   (child: string, parent: string, parentTypes: readonly string[]) =>

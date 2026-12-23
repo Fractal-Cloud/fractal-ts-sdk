@@ -1742,7 +1742,7 @@ export const NetworkAndCompute_IaaS_WiitCloudServer = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -1774,7 +1774,7 @@ export const NetworkAndCompute_IaaS_WiitLoadBalancer = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -1803,7 +1803,7 @@ export const NetworkAndCompute_IaaS_WiitNetwork = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -1821,7 +1821,7 @@ export const NetworkAndCompute_IaaS_WiitSecurityGroup = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -1847,7 +1847,7 @@ export const NetworkAndCompute_IaaS_WiitSubnet = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -3583,7 +3583,7 @@ export const NetworkAndCompute_PaaS_Kubernetes_WIIT = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -3592,6 +3592,8 @@ export const NetworkAndCompute_PaaS_Kubernetes_WIIT = {
   params: {
     /** comma-separated IPv4 CIDRs allowed to reach the Kubernetes API from outside the node subnet; nobody outside when empty */
     apiAllowedCidrs: {type: 'string', required: false},
+    /** the self-hosted authoritative DNS this (management) cluster serves for a delegated subdomain, when the cloud has no Designate: {"delegatedDomain", "public", "allowedCidrs", "secondary": {"nameServer", "addresses"}, "slots": [{"name", "projectId", "userId", "agentCidrs"}]}; ns1-3 take the first three Service addresses */
+    authoritativeDns: {type: 'object', required: false},
     /** comma-separated availability zones the nodes are spread over */
     availabilityZones: {
       type: 'string',
@@ -3606,9 +3608,9 @@ export const NetworkAndCompute_PaaS_Kubernetes_WIIT = {
     controlPlaneFlavor: {type: 'string', required: true},
     /** comma-separated DNS resolvers for the nodes; the subnet default when empty */
     dnsNameservers: {type: 'string', required: false},
-    /** the Glance image (name or ID) of the Talos OpenStack disk image; fixed after creation */
+    /** the Glance image (name or ID) of the Talos OpenStack disk image; its bytes must be the image pinned for talosVersion; after creation it changes only together with a talosVersion upgrade */
     image: {type: 'string', required: true},
-    /** the Kubernetes release */
+    /** the Kubernetes release; raising it, by at most one minor, upgrades a running cluster one node at a time, cordoned and drained; lowering it is refused */
     kubernetesVersion: {type: 'string', required: false, default: 'v1.37.1'},
     /** the number of addresses reserved for Services of type LoadBalancer, 1 to 10; lowering it is refused while a Service holds a released address */
     loadBalancerAddresses: {type: 'integer', required: false, default: 2},
@@ -3632,8 +3634,12 @@ export const NetworkAndCompute_PaaS_Kubernetes_WIIT = {
       required: false,
       default: false,
     },
-    /** the Talos release of the image */
+    /** build the cluster as the one cluster of this service (a lowercase DNS label, e.g. kafka) in an OpenStack project of its own, fc-svc-<serviceProject>, created or adopted by the agent, with the service's explicit quotas and its network from the environment's IPAM; a second cluster naming the same service is refused; fixed after creation */
+    serviceProject: {type: 'string', required: false},
+    /** the Talos release the nodes run; only releases with a pinned image are accepted. Raising it upgrades a running cluster one node at a time, cordoned and drained (set image to the new release's image with it); lowering it is refused */
     talosVersion: {type: 'string', required: false, default: 'v1.14.4'},
+    /** pause a version upgrade in progress: no further node is taken out, a node being drained is put back, a node already upgrading is finished */
+    upgradeHold: {type: 'boolean', required: false, default: false},
     /** what happens to the cluster's persistent volumes (the Cinder volumes its CSI driver made) when the cluster is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise); in production a cluster that keeps them cannot be switched to Delete */
     volumeRetention: {
       type: 'string',
@@ -3719,7 +3725,7 @@ export const NetworkAndCompute_PaaS_WiitDnsZone = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -3740,7 +3746,7 @@ export const NetworkAndCompute_PaaS_WiitDnsZone = {
     caaIssuers: {type: 'array', required: false},
     /** disabled or optional; Designate does not sign zones, so required is refused */
     dnssec: {type: 'string', required: false, default: 'disabled'},
-    /** the domain the zone is authoritative for (e.g. example.com); fixed after creation */
+    /** the domain the zone is authoritative for (e.g. example.com); fixed after creation. Without Designate, a name strictly below the environment's DNS slot, served as a subtree of the slot zone */
     domainName: {type: 'string', required: true},
     /** the zone's SOA contact; hostmaster@<domain> when empty */
     email: {type: 'string', required: false},

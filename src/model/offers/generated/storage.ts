@@ -208,7 +208,7 @@ export const Storage_IaaS_WiitBlockStorage = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],
@@ -1559,14 +1559,141 @@ export const Storage_PaaS_FractalFerretDb = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
     clusterName: {type: 'string', required: false},
+    /** the CPU each PostgreSQL instance requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '1',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each PostgreSQL instance requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; a quarter of it is PostgreSQL's shared buffers, and the FerretDB servers are sized from it; unset on a running component, the size it runs with is kept, and removing it keeps the current size; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '4Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
+    /** the number of replicas, from 2 to 5 */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 3,
+      constraints: {maximum: 5, minimum: 2},
+    },
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {
+        pattern:
+          '[a-z0-9]([-a-z0-9.]{0,99}[-a-z0-9.]{0,99}[-a-z0-9.]{0,53}[a-z0-9])?',
+      },
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed) */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
+    /** the size of each PostgreSQL instance's volume (e.g. 50Gi), at most 2Ti; a larger size grows the volumes where the storage class can expand them, a smaller one is refused, and removing it keeps the current size */
+    storage: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]+(Mi|Gi|Ti)'},
+    },
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '2.7',
+      values: ['2.7'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -1583,18 +1710,95 @@ export const Storage_PaaS_FractalObjectStorage = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
     bucketName: {type: 'string', required: false},
+    /** the CPU each MinIO server requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size; a tenant of fewer than four servers is not highly available, and gets neither the default nor the keep, only the size its keys set */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '1',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each MinIO server requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; unset on a running component, the size it runs with is kept, and removing it keeps the current size; a tenant of fewer than four servers is not highly available, and gets neither the default nor the keep, only the size its keys set; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '4Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
     requestAutoCert: {type: 'boolean', required: false, default: false},
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]{8}T[0-9]{6}Z'},
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed) */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
     servers: {type: 'integer', required: false, default: 4},
     storageClass: {type: 'string', required: false},
     tenantName: {type: 'string', required: false},
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '2025',
+      values: ['2025'],
+    },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
       type: 'string',
@@ -1613,7 +1817,7 @@ export const Storage_PaaS_FractalObjectStorageBucket = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
       parameterRules: [],
@@ -1635,10 +1839,31 @@ export const Storage_PaaS_FractalOpenSearch = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
@@ -1646,8 +1871,29 @@ export const Storage_PaaS_FractalOpenSearch = {
     cpu: {type: 'string', required: false},
     /** Install OpenSearch Dashboards beside the cluster */
     dashboards: {type: 'boolean', required: false, default: false},
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
     /** Memory of each node (requested and limited), a Kubernetes quantity; the JVM heap is half of it. Unset = the chart's */
     memory: {type: 'string', required: false},
+    /** the number of replicas, from 3 to 9 */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 3,
+      constraints: {maximum: 9, minimum: 3},
+    },
     /** Volume size of each node, a Kubernetes quantity */
     storage: {type: 'string', required: false, default: '100Gi'},
     /** StorageClass of the nodes' volumes; unset = the class its cluster publishes, else the agent's default, else the cluster's default class */
@@ -1668,17 +1914,141 @@ export const Storage_PaaS_FractalValkey = {
   declaredBy: [
     {
       agentId: 'aria-agent-fractalcloud',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.1',
       contractSchemaVersion: '2.0',
       provider: 'FractalCloud',
-      parameterRules: [],
+      parameterRules: [
+        {
+          fix: 'set both restoreId and restoreBackupId, or neither',
+          id: 'restore-together',
+          keys: ['restoreId', 'restoreBackupId'],
+          kind: 'allOrNone',
+          level: 'error',
+          message:
+            'restoreId and restoreBackupId are set together: a restore names itself and the backup it restores',
+        },
+        {
+          fix: 'set externalNames to the DNS names clients outside the cluster use, or set externalAccess to false',
+          id: 'external-names-required',
+          key: 'externalNames',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint by name: clients verify the server certificate against the names in externalNames',
+          when: {equals: true, key: 'externalAccess'},
+        },
+        {
+          fix: 'set externalSourceRanges to the CIDRs clients outside the cluster connect from, or set externalAccess to false',
+          id: 'external-source-ranges-required',
+          key: 'externalSourceRanges',
+          kind: 'requiredIf',
+          level: 'error',
+          message:
+            'externalAccess publishes the endpoint only to the client address ranges in externalSourceRanges, never to every address',
+          when: {equals: true, key: 'externalAccess'},
+        },
+      ],
     },
   ],
   params: {
+    /** how many days a backup is kept */
+    backupRetentionDays: {
+      type: 'integer',
+      required: false,
+      default: 14,
+      constraints: {maximum: 365, minimum: 1},
+    },
+    /** when a backup is taken, as a cron expression (minute hour day-of-month month day-of-week, numeric, at most hourly); backups are taken once the Live System has a backup location */
+    backupSchedule: {
+      type: 'string',
+      required: false,
+      default: '0 1 * * *',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
     clusterName: {
       type: 'string',
       required: false,
       constraints: {pattern: '[a-z0-9](?:[-a-z0-9]{0,28}[a-z0-9])?'},
+    },
+    /** the CPU each Valkey node requests, in cores or millicores (e.g. 2 or 500m), from the engine's floor to 16; never limited; unset on a running component, the size it runs with is kept, and removing it keeps the current size */
+    cpu: {
+      type: 'string',
+      required: false,
+      default: '500m',
+      constraints: {pattern: '([0-9]+(\\.[0-9]+)?|[0-9]+m)'},
+    },
+    /** whether the service's client endpoint is published outside its cluster, TLS only, through a load balancer of the cluster; it needs native access control (every client authenticates to the service itself, with the credential the service takes: a client certificate, a password or a token), and is refused without it. The outputs externalAddresses, externalHostnames and externalPort report it; a cluster with no load balancer address free leaves the component not ready until one is. Switching it off removes the endpoint and its address */
+    externalAccess: {type: 'boolean', required: false, default: false},
+    /** the DNS names clients outside the cluster use, which the server certificate carries: lower-case, no address, no wildcard; required while externalAccess is true, and read only then */
+    externalNames: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 10},
+    },
+    /** the client address ranges (CIDRs) admitted to the published endpoint, enforced at the load balancer: at least one, none admitting every address (0.0.0.0/0, ::/0); required while externalAccess is true, and read only then */
+    externalSourceRanges: {
+      type: 'array',
+      required: false,
+      constraints: {maxItems: 20},
+    },
+    /** when the maintenance window opens, as a cron expression (minute hour day-of-month month day-of-week, numeric); disruptive upgrades and changes run only inside it */
+    maintenanceWindow: {
+      type: 'string',
+      required: false,
+      default: '0 2 * * 0',
+      constraints: {
+        pattern:
+          '([0-9]|[1-5][0-9]) [0-9*,/-]+ (\\* [0-9*,/-]+ (\\*|[0-9,-]+)|[0-9,-]+ [0-9*,/-]+ \\*)',
+      },
+    },
+    /** how many hours the maintenance window stays open */
+    maintenanceWindowHours: {
+      type: 'integer',
+      required: false,
+      default: 2,
+      constraints: {maximum: 8, minimum: 1},
+    },
+    /** the memory each Valkey node requests and is limited to (e.g. 4Gi), from the engine's floor to 64Gi; half of it is Valkey's maxmemory; unset on a running component, the size it runs with is kept, and removing it keeps the current size; set it with cpu on a running component that publishes no size */
+    memory: {
+      type: 'string',
+      required: false,
+      default: '4Gi',
+      constraints: {pattern: '[0-9]+([kMGT]|[KMGT]i)?'},
+    },
+    /** the number of replicas, from 3 to 9 */
+    replicas: {
+      type: 'integer',
+      required: false,
+      default: 3,
+      constraints: {maximum: 9, minimum: 3},
+    },
+    /** the backup a restore replaces the service's data with, set together with restoreId: one of the IDs in the output backupIds (newest first; latestBackupId is the newest) */
+    restoreBackupId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]{8}T[0-9]{6}Z'},
+    },
+    /** the name of a restore, set together with restoreBackupId: the service's data is replaced with that backup's, and writes made after the backup are lost. A restore ID runs once: setting it again, or removing it after the restore, changes nothing (it is not an undo), and reusing it with another restoreBackupId is refused. A new restore needs a new restoreId. The outputs restoreStatus, restoreStartedAt, restoreFinishedAt and restoreMessage report it. Until restoreStatus is Succeeded the restore may be applied again: write nothing to the service before then. A restore still running after a day is given up (Failed) */
+    restoreId: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[A-Za-z0-9][A-Za-z0-9._-]{0,62}'},
+    },
+    /** the size of each Valkey node's volume, set when the component is created (e.g. 50Gi), at most 2Ti; a running component keeps its size, another one is refused, and removing it keeps the current size */
+    storage: {
+      type: 'string',
+      required: false,
+      constraints: {pattern: '[0-9]+(Mi|Gi|Ti)'},
+    },
+    /** the version line the service follows; upgrades move it along that line inside the maintenance window, one step at a time */
+    versionChannel: {
+      type: 'string',
+      required: false,
+      default: '9.1',
+      values: ['9.0', '9.1'],
     },
     /** what happens to the service's data volumes when it is deleted: Retain keeps them until they are reclaimed, Delete deletes their data; unset follows the environment (Retain in production, Delete otherwise) */
     volumeRetention: {
@@ -2552,7 +2922,7 @@ export const Storage_PaaS_WiitObjectStorageBucket = {
   declaredBy: [
     {
       agentId: 'aria-agent-wiit',
-      agentVersion: 'v0.1.0',
+      agentVersion: 'v0.2.0',
       contractSchemaVersion: '2.0',
       provider: 'WIIT',
       parameterRules: [],

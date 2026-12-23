@@ -1222,6 +1222,12 @@ make it and its consumer depend on a `FractalKaaS` or `ArubaKaas` cluster of you
 
 `WiitKaas` is a deprecated alias of `FractalKaaS`, removed in 4.0.0.
 
+`FractalKaaS({serviceProject: 'billing'})` builds the cluster as the one cluster of a service, in an OpenStack project
+of its own (`fc-svc-billing`) with that service's quotas and a network from the environment's IPAM. The name is a
+lower-case DNS label of 2 to 22 characters. It is **fixed after creation**, and a cluster built without it cannot get it
+later. A service has one cluster. The agent refuses the setting unless its operator has enabled service projects and set
+quotas for that service.
+
 ### CustomWorkloads
 
 | Component | AWS | Azure | GCP | RedHat | Self-hosted |
@@ -1269,7 +1275,113 @@ nothing; only `true` is a requirement.
 Every existing offer of those components reads or refuses each setting, so none reaches an agent
 unread. `MinIO` sends the layout's `replicas` as `servers` and `StorageOpenSearch` as `replicas`;
 both refuse fewer than one replica and refuse `spreadZones: true`, which their agent does not
-promise. Every other existing offer refuses all four settings, naming the reason.
+promise. Every other existing offer refuses all four settings, naming the reason. Where a FractalCloud
+service publishes config keys for the same thing (`replicas`, `backupSchedule`, `maintenanceWindow`,
+`versionChannel`, ...), the refusal names them: set those on the offer.
+
+#### Reaching a FractalCloud service from outside its cluster (`externalAccess`)
+
+Off unless you turn it on. When it is on, the service's client endpoint is published on a load balancer
+address of its cluster, with TLS only:
+
+```ts
+FractalValkey({
+  externalAccess: true,
+  externalNames: ['valkey.example.net'],
+  externalSourceRanges: ['203.0.113.0/24'],
+});
+```
+
+> **Every address in `externalSourceRanges` can reach the service.** List only the networks your clients
+> come from. Authentication still applies, but the endpoint is exposed to all of them.
+
+| Offer | Endpoint |
+|---|---|
+| `FractalValkey` | Valkey (RESP) over TLS |
+| `FractalFerretDb` | MongoDB wire protocol over TLS |
+| `FractalOpenSearch` | REST API over HTTPS, port 9200 |
+| `FractalKafka` | Kafka over TLS, port 9095 |
+| `FractalArtemis` | AMQPS |
+| `FractalUnityCatalog` | REST API over HTTPS, port 443 |
+
+No other offer has it: not the Spark platform, not the datalake, not object storage.
+
+**Credentials.** `externalAccess` publishes the endpoint. There is no supported way yet to issue a
+credential to a client outside the Live System. Do not copy a component's credential out of the cluster: it
+is that component's identity, and it cannot be revoked separately.
+
+**`externalNames`** (1 to 10) are the DNS names clients use; the server certificate carries them. Lower-case
+DNS names, no addresses, no wildcards, no duplicates. Point a DNS record (or a hosts entry) for each at the
+address in the component's `externalAddresses` output; `externalHostnames` and `externalPort` are reported
+too. The SDK creates no DNS record.
+
+**`externalSourceRanges`** (1 to 20) are CIDR ranges written with their network address (`10.1.2.0/24`, not
+`10.1.2.3/24`), IPv6 in its shortest lower-case form. IPv4-mapped IPv6 ranges are not accepted. The SDK
+refuses a single range wider than `/8` (IPv4) or `/16` (IPv6); this limit is the SDK's own. A list that
+admits every IPv4 or every IPv6 address is refused too.
+
+**Kafka.** The first name is the bootstrap name and needs a domain (`kafka.example.net`), its first label at
+most 52 characters. Each broker advertises a sibling name (`kafka-0.example.net`, `kafka-3.example.net`, ...)
+that needs its own DNS record; the `externalBrokers` output lists them, and `externalBootstrapServers` the
+address to connect to. Do not list a broker's name in `externalNames`. Kafka takes one load balancer
+address for the bootstrap and one per broker.
+
+**Limits.**
+
+- The service needs a `FractalKaaS` or `ArubaKaas` cluster of your own Live System. A standalone service is
+  refused.
+- The agent refuses external access when it runs without access control.
+- Source ranges are not the only gate: the cluster's own load balancer settings also decide whether an
+  address outside can reach the endpoint.
+- Each published endpoint takes a load balancer address from its cluster. A service waits, not ready, until
+  one is free.
+- Setting `externalAccess` back to `false`, or removing it, removes the endpoint and its address. An address
+  you pointed DNS at may not come back.
+- `externalNames` and `externalSourceRanges` without `externalAccess` are refused. With an explicit
+  `externalAccess: false` they are accepted and ignored. `secretRef(...)` is not accepted for any of the three.
+
+#### Settings to change with care
+
+The SDK passes these to the agent as written. Behavior below is that of aria-agent-fractalcloud 0.2.1.
+Not every offer has every key; the offer's config type lists what it has.
+
+> **`restoreId` with `restoreBackupId` replaces the service's data** with the backup's. Writes made after
+> that backup are lost, and there is no undo.
+
+- **Restore.** A `restoreId` runs once; a new restore needs a new one. Do not write to the service until the
+  `restoreStatus` output is `Succeeded`: until then the restore may be applied again. A component deleted and
+  created again with the same declaration restores again. A restore still running after a day is reported
+  `Failed`, which does not mean it stopped: check the restore on the cluster before writing. A Valkey
+  restore that takes longer than the agent's reconcile timeout (30 minutes by default) is started over on
+  every pass and never completes; what is written meanwhile is lost.
+- **`backupRetentionDays`.** Lowering it deletes older backups. So does removing it, if you had set more than
+  the default of 14 days.
+- **`backupSchedule`** changes when backups are taken. No value turns backups off; removing it goes back to
+  `0 1 * * *`. Backups need a backup location on the Live System.
+- **`replicas`** costs more when raised. Lowering it is applied on `FractalValkey`, `FractalFerretDb` and
+  `FractalUnityCatalog` and reduces their redundancy; take a backup first. It is refused on Kafka (any change
+  after creation), Artemis, and on OpenSearch for nodes that have run. It must be odd on Kafka and even on
+  Artemis; `toLiveSystem` refuses the other.
+- **`brokers`** (Kafka) must be left out or equal to `replicas` (3 by default). Fewer than `replicas` is not a
+  valid cluster. More is refused by `toLiveSystem` for now: agent 0.2.1 cannot manage a cluster after it
+  scales beyond `replicas`. To get more brokers, set `replicas` when you create the cluster.
+- **`storage`** costs more, and volumes do not shrink: a smaller size is refused (Kafka, FerretDB, Unity
+  Catalog). Valkey's size is fixed at creation. Do not change `storage` on a running OpenSearch.
+- **`cpu` and `memory`** cost more when raised, and changing them restarts instances, in the maintenance
+  window where the service has one. Set both together.
+- **`retentionMs`** (Kafka topic). Lowering it deletes records older than the new value. Removing it goes
+  back to 7 days.
+- **`replicas` on a Kafka topic.** `1` means a single copy of the data. Set it when you create the topic;
+  changing it later may move no data.
+- **`versionChannel`** upgrades the service. Treat it as one-way: going back is refused or not possible.
+- **`maintenanceWindow` and `maintenanceWindowHours`** decide when disruptive work may happen.
+- **`tokenMode`** (Unity Catalog). Changing it on a running server restarts it **at once**, outside any
+  maintenance window, and moves every consumer. With `minted`, only a component that links to the server
+  itself gets a token; a component that links only to a table does not.
+
+On `FractalKaaS`: `upgradeHold: true` pauses a version upgrade in progress. No further node is upgraded and
+nodes already upgraded stay so: the cluster stays partly upgraded until you remove it. `authoritativeDns`
+serves DNS from the cluster; with `public: true` it answers on public addresses, by default to every address.
 
 #### Amazon RDS: requiring TLS (`requireSecureTransport`)
 

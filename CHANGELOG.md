@@ -9,6 +9,71 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## 3.6.0
+
+The FractalCloud offers now follow the aria-agent-fractalcloud 0.2.1 parameter contract, and `FractalKaaS` the
+aria-agent-wiit 0.2.0 one. Request bodies are unchanged for a Live System that uses none of the new settings.
+Nothing is removed from the public API.
+
+### Changed — `Security.PaaS.FractalWorkloadIdentity` is no longer a known offer type
+
+The aria-agent-fractalcloud 0.2.1 contract no longer has `Security.PaaS.FractalWorkloadIdentity`. The SDK never
+offered it: there was no public export, offer or component for it. One change: a Live System written by hand with that
+type, which 3.5.0 submitted, is now refused, because the current agent no longer serves it. If you still run
+agent 0.1.0 and use this type, define your own offer for it with `defineOffer`
+(`offerType: 'Security.PaaS.FractalWorkloadIdentity'`): 3.6.0 then accepts it, as 3.5.0 did.
+
+### Added — external access for managed services, off by default
+
+`FractalValkey`, `FractalFerretDb`, `FractalOpenSearch`, `FractalKafka`, `FractalArtemis` and
+`FractalUnityCatalog` take `externalAccess`, `externalNames` and `externalSourceRanges`, which publish the
+service's client endpoint outside its cluster over TLS. Every address in `externalSourceRanges` can reach the
+service. See [the README](README.md#reaching-a-fractalcloud-service-from-outside-its-cluster-externalaccess).
+
+`toLiveSystem` refuses:
+
+- external access without names or without source ranges;
+- names or ranges without `externalAccess` (with an explicit `false` they are accepted);
+- a `/0` range, or ranges that together admit every IPv4 or every IPv6 address;
+- a single range wider than `/8` (IPv4) or `/16` (IPv6), a limit of the SDK's own;
+- ranges or names not written in the form the agent accepts;
+- external access on a standalone service;
+- for Kafka, a first name without a domain or with a first label over 52 characters, and a name that is also a
+  broker's name.
+
+`externalAccess` publishes the endpoint. There is no supported way yet to issue a credential to a client
+outside the Live System. Do not copy a component's credential out of the cluster: it is that component's
+identity, and it cannot be revoked separately. The cluster's own load balancer settings also decide
+reachability, and the agent refuses external access when it runs without access control.
+
+### Added — `serviceProject` on `FractalKaaS`
+
+Builds the cluster as the one cluster of a service, in an OpenStack project of its own. Fixed after creation.
+`toLiveSystem` refuses a name that is not a lower-case DNS label of 2 to 22 characters, and two clusters of one
+Live System naming the same service.
+
+### Added — further settings of the FractalCloud services and of `FractalKaaS`
+
+Sizes (`replicas`, `brokers`, `cpu`, `memory`, `storage`), backups and restore (`backupSchedule`,
+`backupRetentionDays`, `restoreId`, `restoreBackupId`), upgrades (`versionChannel`, `maintenanceWindow`,
+`maintenanceWindowHours`), `tokenMode`, Kafka topic `retentionMs`, Spark job and MLflow settings, and on
+`FractalKaaS` `authoritativeDns` and `upgradeHold`. Each offer has the keys its contract declares.
+
+**Some of these can delete data, restore over it, lower protection or cost more. Read
+[Settings to change with care](README.md#settings-to-change-with-care) before using them.**
+
+Kafka `brokers` must be left out or equal to `replicas` (3 by default). `toLiveSystem` refuses fewer, which is not
+a valid cluster, and for now more: agent 0.2.1 cannot manage a Kafka cluster after it scales beyond `replicas`.
+
+`toLiveSystem` also refuses an even `replicas` on `FractalKafka` and an odd one on `FractalArtemis`, which the
+agent would refuse after the deploy.
+
+### Changed — refusals of the neutral managed-service settings
+
+`withHaLayout`, `withBackupPolicy`, `withMaintenanceWindow`, `withVersionLine` and a topic's message retention
+are still refused on the FractalCloud services, as before, except where an offer already translated one. Where
+the offer now has config keys for the same thing, the message names them.
+
 ## 3.5.0
 
 ### Deprecated — `WiitKaas` is renamed `FractalKaaS`

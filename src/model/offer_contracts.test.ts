@@ -355,11 +355,20 @@ const NEUTRAL = new Map<string, ProbedNode['state']>(
  *   sends under the vendor key (`instanceType`, `vmSize`, `machineType`,
  *   `shape`), as it sends a neutral size mapped by offers/vm_sizes.ts;
  * - FractalObjectStorage `storageClass` is the Kubernetes StorageClass of the
- *   tenant's volumes, not an object-storage tier.
+ *   tenant's volumes, not an object-storage tier;
+ * - a FractalCloud service's `maintenanceWindow` is a cron string beside
+ *   `maintenanceWindowHours`, not the neutral `{start, durationHours}`, which
+ *   stays refused.
  */
 const HOMONYM_RULES: Readonly<Record<string, readonly string[]>> = {
   AzureBlob: ['encryption'],
-  FractalObjectStorage: ['storageClass'],
+  FractalArtemis: ['maintenanceWindow'],
+  FractalDatalake: ['maintenanceWindow'],
+  FractalFerretDb: ['maintenanceWindow'],
+  FractalKafka: ['maintenanceWindow'],
+  FractalObjectStorage: ['storageClass', 'maintenanceWindow'],
+  FractalUnityCatalog: ['maintenanceWindow'],
+  FractalValkey: ['maintenanceWindow'],
   AzureServiceBus: ['encryption'],
   Ec2Instance: ['size'],
   AzureVm: ['size'],
