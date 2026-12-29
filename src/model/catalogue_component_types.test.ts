@@ -66,6 +66,7 @@ const CATALOGUE_TYPES: ReadonlySet<string> = new Set([
   'NetworkAndCompute.IaaS.VirtualNetwork',
   'NetworkAndCompute.IaaS.VpcEndpoint',
   'NetworkAndCompute.PaaS.ContainerPlatform',
+  'NetworkAndCompute.PaaS.ContainerRegistry',
   'NetworkAndCompute.PaaS.DnsZone',
   'Observability.CaaS.Logging',
   'Observability.CaaS.LogShipper',
@@ -81,7 +82,6 @@ const CATALOGUE_TYPES: ReadonlySet<string> = new Set([
   'Storage.CaaS.RelationalDbms',
   'Storage.CaaS.Search',
   'Storage.IaaS.BlockVolume',
-  'Storage.PaaS.ContainerRegistry',
   'Storage.PaaS.DocumentDbms',
   'Storage.PaaS.FilesAndBlobs',
   'Storage.PaaS.KeyValueDbms',
@@ -135,6 +135,9 @@ describe('catalogueComponentType', () => {
     );
     expect(catalogueComponentType('APIManagement.ApiGateway')).toBe(
       'APIManagement.PaaS.APIGateway',
+    );
+    expect(catalogueComponentType('Storage.ContainerRegistry')).toBe(
+      'NetworkAndCompute.PaaS.ContainerRegistry',
     );
   });
 

@@ -13,6 +13,7 @@ import {
 import type {Security_CaaS_Ocelot} from './retired/security_caas_ocelot';
 import type {ContractConfig} from './contract/contract_config';
 import {defineOffer} from '../core';
+import {sameValue} from '../parameter_value';
 
 // ── Security.ServiceMesh offers ──────────────────────────────────────────────
 // Vendor-neutral self-hosted — runs on any cluster, so no `provider`.
@@ -96,6 +97,8 @@ export const AwsSecretsManagerSecret = defineOffer<
     secretName?: string;
     description?: string;
     kmsKeyId?: string;
+    recoveryWindowDays?: number;
+    /** @deprecated Use `recoveryWindowDays`. */
     recoveryWindowInDays?: number;
     rotationDays?: number;
     secretString?: string;
@@ -105,6 +108,41 @@ export const AwsSecretsManagerSecret = defineOffer<
   offerType: 'Security.PaaS.AwsSecretsManagerSecret',
   provider: 'AWS',
   deliveryModel: 'PaaS',
+  instantiate: (ctx, config) => {
+    const {recoveryWindowInDays, ...rest} = config;
+    const params: Record<string, unknown> = {...ctx.parameters, ...rest};
+    if (
+      rest.recoveryWindowDays === undefined &&
+      recoveryWindowInDays !== undefined
+    ) {
+      if (
+        (ctx.locked ?? []).includes('recoveryWindowDays') &&
+        Object.hasOwn(ctx.parameters, 'recoveryWindowDays') &&
+        !sameValue(recoveryWindowInDays, ctx.parameters.recoveryWindowDays)
+      ) {
+        throw new Error(
+          `Parameter 'recoveryWindowDays' on '${ctx.id}' is a locked guardrail, ` +
+            'and the Security.PaaS.AwsSecretsManagerSecret offer config sets ' +
+            "'recoveryWindowInDays' to another value. Remove the " +
+            "'recoveryWindowInDays' config override, or drop the guardrail if " +
+            'the value is meant to be dev-open.',
+        );
+      }
+      params.recoveryWindowDays = recoveryWindowInDays;
+    }
+    return [
+      {
+        id: ctx.id,
+        displayName: ctx.displayName,
+        type: 'Security.PaaS.AwsSecretsManagerSecret',
+        provider: 'AWS',
+        deliveryModel: 'PaaS',
+        parameters: params,
+        dependencies: ctx.dependencies,
+        links: ctx.links,
+      },
+    ];
+  },
 });
 
 // ── Security.EncryptionKey offers ────────────────────────────────────────────

@@ -415,6 +415,8 @@ export const AwsApiGateway = defineOffer<
   'APIManagement.ApiGateway',
   {
     region?: string;
+    name?: string;
+    /** @deprecated Use `name`. */
     apiName?: string;
     protocolType?: 'HTTP' | 'REST' | 'WEBSOCKET';
     stageName?: string;
@@ -427,6 +429,25 @@ export const AwsApiGateway = defineOffer<
   offerType: 'APIManagement.PaaS.AwsApiGateway',
   provider: 'AWS',
   deliveryModel: 'PaaS',
+  instantiate: (ctx, config) => {
+    const {apiName, ...rest} = config;
+    const params: Record<string, unknown> = {...ctx.parameters, ...rest};
+    if (rest.name === undefined && apiName !== undefined) {
+      params.name = apiName;
+    }
+    return [
+      {
+        id: ctx.id,
+        displayName: ctx.displayName,
+        type: 'APIManagement.PaaS.AwsApiGateway',
+        provider: 'AWS',
+        deliveryModel: 'PaaS',
+        parameters: params,
+        dependencies: ctx.dependencies,
+        links: ctx.links,
+      },
+    ];
+  },
 });
 export const AzureApiManagement = defineOffer<
   'APIManagement.ApiGateway',
