@@ -137,6 +137,17 @@ const UNPUBLISHED: Readonly<Record<string, string>> = {
   Prometheus: 'deprecated: no agent declares Observability.CaaS.Prometheus',
   Jaeger: 'deprecated: no agent declares Observability.CaaS.Jaeger',
   Ocelot: 'deprecated: no agent declares Security.CaaS.Ocelot',
+  // AWS M0 offers whose agent contracts are not yet published.
+  AwsApiGateway:
+    'fractal-cloud-agent-aws does not publish APIManagement.PaaS.AwsApiGateway yet',
+  AwsEcrRepository:
+    'fractal-cloud-agent-aws does not publish Storage.PaaS.AwsEcrRepository yet',
+  AwsKmsKey:
+    'fractal-cloud-agent-aws does not publish Security.PaaS.AwsKmsKey yet',
+  AwsSecretsManagerSecret:
+    'fractal-cloud-agent-aws does not publish Security.PaaS.AwsSecretsManagerSecret yet',
+  AwsVpcEndpoint:
+    'fractal-cloud-agent-aws does not publish NetworkAndCompute.IaaS.AwsVpcEndpoint yet',
 };
 
 /** One argument per neutral setter, so every guardrail of a component is set. */
@@ -161,10 +172,13 @@ const SETTER_VALUES: Readonly<Record<string, unknown>> = {
   withDataSecurityMode: 'SINGLE_USER',
   withDnsZones: [{name: 'example.com', access: {TXT: 'write'}}],
   withDeadLetterEnabled: true,
+  withDeletionWindowDays: 30,
+  withDescription: 'Managed resource',
   withDnssec: 'optional',
   withDomainName: 'example.com',
   withEgressRules: [{protocol: 'tcp', fromPort: 443, sourceCidr: '0.0.0.0/0'}],
   withEncryption: 'at-rest',
+  withEndpointType: 'Interface',
   withEngineVersion: '16',
   withEnv: {LOG_LEVEL: 'info'},
   withEnvironment: {LOG_LEVEL: 'info'},
@@ -174,8 +188,11 @@ const SETTER_VALUES: Readonly<Record<string, unknown>> = {
   withHighAvailability: 'zone-redundant',
   withHttpsOnly: true,
   withImage: 'registry/accounts:2.21.12',
+  withImmutableTags: true,
   withIngressRules: [{protocol: 'tcp', fromPort: 443, sourceCidr: '0.0.0.0/0'}],
   withJobName: 'nightly',
+  withKeyRotationEnabled: true,
+  withKeyUsage: 'ENCRYPT_DECRYPT',
   withKubernetesVersion: '1.33',
   withLivenessProbe: {path: '/health/live', initialDelaySeconds: 30},
   withMaintenanceWindow: {start: '0 2 * * 0', durationHours: 2},
@@ -198,6 +215,7 @@ const SETTER_VALUES: Readonly<Record<string, unknown>> = {
   withPodDisruptionBudget: {minAvailable: 1},
   withPort: 8080,
   withPreStopSleepSeconds: 10,
+  withPrivateDnsEnabled: true,
   withPublicAccess: false,
   withPublicSSHKey: 'ssh-ed25519 AAAAexample',
   withRateLimit: {requestsPerSecond: 100},
@@ -206,6 +224,7 @@ const SETTER_VALUES: Readonly<Record<string, unknown>> = {
   withRecords: [
     {name: 'www', type: 'CNAME', ttl: 300, values: ['example.com']},
   ],
+  withRecoveryWindowDays: 7,
   withReplicas: 2,
   withResources: {
     requests: {cpu: '250m', memory: '512Mi'},
@@ -213,12 +232,15 @@ const SETTER_VALUES: Readonly<Record<string, unknown>> = {
   },
   withRetentionDays: 14,
   withRollout: {maxSurge: 1, maxUnavailable: 0},
+  withRotationDays: 30,
   withRoutes: [{path: '/api', methods: ['GET']}],
   withRuntime: 'python3.12',
   withSamplingRate: 0.1,
+  withScanOnPush: true,
   withScheme: 'internal',
   withScrapeInterval: 30,
   withSecretEnv: {DB_PASSWORD: secretRef('accounts-db-password')},
+  withServiceName: 'com.amazonaws.eu-central-1.secretsmanager',
   withSessionDuration: 3600,
   withSize: 'small',
   withSizeGb: 20,

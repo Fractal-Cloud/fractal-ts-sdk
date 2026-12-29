@@ -9,6 +9,23 @@ The version published for a release is the GitHub release tag: `release.yml` run
 `npm version <tag>` at publish time, so `package.json` on `main` is not the source
 of truth for what is on npm.
 
+## Unreleased
+
+### Added — M0 AWS offers, Level-1 components, and Lambda/SQS FIFO extensions
+
+- New Level-1 abstract components: `VpcEndpoint` (`NetworkAndCompute.VpcEndpoint`),
+  `ContainerRegistry` (`Storage.ContainerRegistry`), `SecretStore`
+  (`Security.SecretStore`), and `EncryptionKey` (`Security.EncryptionKey`).
+- New AWS Level-3 offers: `AwsVpcEndpoint` (`NetworkAndCompute.IaaS.AwsVpcEndpoint`),
+  `AwsEcrRepository` (`Storage.PaaS.AwsEcrRepository`), `AwsSecretsManagerSecret`
+  (`Security.PaaS.AwsSecretsManagerSecret`), `AwsKmsKey` (`Security.PaaS.AwsKmsKey`),
+  `AwsApiGateway` (`APIManagement.PaaS.AwsApiGateway`), and `AwsMessaging`
+  (`Messaging.PaaS.AwsMessaging`).
+- Extended `AwsSqsQueue` with `fifo` and `contentBasedDeduplication` options.
+- Extended `AwsLambda` with `vpcConfig` (`AwsLambdaVpcConfig`), `ephemeralStorageMb`,
+  and `eventSourceMappings` (`AwsLambdaEventSourceMapping`), and relaxed `roleArn` /
+  `handler` to optional matching the agent contract (e.g. container-image functions).
+
 ## 3.6.0
 
 The FractalCloud offers now follow the aria-agent-fractalcloud 0.2.1 parameter contract, and `FractalKaaS` the

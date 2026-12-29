@@ -10,6 +10,7 @@ import {noManagedServiceSettings} from './managed_service_rules';
 import {
   Messaging_CaaS_Kafka,
   Messaging_CaaS_KafkaTopic,
+  Messaging_PaaS_AwsMessaging,
   Messaging_PaaS_AwsSesIdentity,
   Messaging_PaaS_AwsSnsTopic,
   Messaging_PaaS_AwsSqsQueue,
@@ -236,6 +237,24 @@ export const GcpPubSub = defineOffer<
     tier: unsupported('Pub/Sub has no tiers'),
   },
 });
+/** Amazon SNS/SQS broker offer. */
+export const AwsMessaging = defineOffer<
+  'Messaging.Broker',
+  ContractConfig<typeof Messaging_PaaS_AwsMessaging>
+>({
+  satisfies: 'Messaging.Broker',
+  contract: Messaging_PaaS_AwsMessaging,
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+  neutral: {
+    ...noManagedServiceSettings,
+    encryption: unsupportedUnless(
+      v => v === 'at-rest',
+      'AWS Messaging always encrypts at rest',
+    ),
+    tier: unsupported('AWS Messaging has no tiers'),
+  },
+});
 /** Vendor-neutral self-hosted Kafka — no `provider`. */
 export const Kafka = defineOffer<
   'Messaging.Broker',
@@ -310,6 +329,7 @@ export const KafkaTopic = defineOffer<
 });
 const AWS_SQS_QUEUE_TYPE = Messaging_PaaS_AwsSqsQueue.offerType;
 const AWS_SNS_TOPIC_TYPE = Messaging_PaaS_AwsSnsTopic.offerType;
+const AWS_MESSAGING_TYPE = Messaging_PaaS_AwsMessaging.offerType;
 
 /**
  * A standard Amazon SNS topic: the events a Domain Service publishes. Other
@@ -532,7 +552,12 @@ type SqsQueueConfig = ContractConfig<
     /** A raw SNS filter policy, in place of `filterEventNames`. */
     filterPolicy?: Record<string, unknown> | string;
   }
->;
+> & {
+  /** Whether to create a FIFO queue (`.fifo` suffix). */
+  fifo?: boolean;
+  /** Enable content-based deduplication on a FIFO queue. */
+  contentBasedDeduplication?: boolean;
+};
 
 /** SQS's limit on a queue name. */
 const SQS_QUEUE_NAME_MAX = 80;
@@ -646,7 +671,10 @@ export const AwsSqsQueue = defineOffer<
       );
     }
     const messagingDependencies = all.filter(
-      c => self.dependencies.includes(c.id) && c.type.startsWith('Messaging.'),
+      c =>
+        self.dependencies.includes(c.id) &&
+        c.type.startsWith('Messaging.') &&
+        c.type !== AWS_MESSAGING_TYPE,
     );
     const foreign = messagingDependencies.find(
       c => c.type !== AWS_SNS_TOPIC_TYPE,

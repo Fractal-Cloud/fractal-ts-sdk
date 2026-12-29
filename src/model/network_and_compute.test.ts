@@ -16,6 +16,7 @@ import {
   SecurityGroup,
   VirtualMachine,
   ContainerPlatform,
+  VpcEndpoint,
 } from './components/network_and_compute';
 import {
   AwsVpc,
@@ -23,6 +24,7 @@ import {
   AwsSecurityGroup,
   Ec2Instance,
   Eks,
+  AwsVpcEndpoint,
   VsphereVm,
   GcpVm,
   AzureVm,
@@ -300,6 +302,87 @@ describe('NetworkAndCompute domain', () => {
           ...fullSelect(),
           // @ts-expect-error AwsVpc (VirtualNetwork) cannot satisfy NetworkAndCompute.Subnet
           'app-subnet': AwsVpc({}),
+        },
+      }),
+    ).toThrow(/does not satisfy/);
+  });
+
+  it('VpcEndpoint + AwsVpcEndpoint preserve guardrails, dependencies, and vendor config', () => {
+    const f = createFractal({
+      id: 'vpc-endpoint-net',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => {
+        const vpc = bp.add(
+          VirtualNetwork({id: 'vpc'}).withCidrBlock('10.0.0.0/16'),
+        );
+        const subnet = bp.add(
+          Subnet({id: 'subnet'}).withCidrBlock('10.0.1.0/24').dependsOn(vpc),
+        );
+        const sg = bp.add(SecurityGroup({id: 'sg'}).dependsOn(vpc));
+        const ep = bp.add(
+          VpcEndpoint({id: 'secrets-ep', displayName: 'Secrets VPC Endpoint'})
+            .withServiceName('com.amazonaws.eu-central-1.secretsmanager')
+            .withEndpointType('Interface')
+            .withPrivateDnsEnabled(true)
+            .withTags({env: 'prod'})
+            .dependsOn(vpc)
+            .dependsOn(subnet)
+            .dependsOn(sg),
+        );
+        return {vpc, subnet, sg, ep};
+      },
+    });
+
+    const epBp = f.blueprint.components.find(c => c.id === 'secrets-ep')!;
+    expect(epBp.component).toBe('NetworkAndCompute.VpcEndpoint');
+    expect(epBp.locked).toEqual(
+      expect.arrayContaining([
+        'serviceName',
+        'endpointType',
+        'privateDnsEnabled',
+        'tags',
+      ]),
+    );
+    expect(epBp.dependencies).toEqual(['vpc', 'subnet', 'sg']);
+
+    const ls = f.toLiveSystem({
+      name: 'ep-prod',
+      environment,
+      select: {
+        vpc: AwsVpc({region: 'eu-central-1'}),
+        subnet: AwsSubnet({region: 'eu-central-1'}),
+        sg: AwsSecurityGroup({region: 'eu-central-1'}),
+        'secrets-ep': AwsVpcEndpoint({
+          region: 'eu-central-1',
+          subnetIds: ['subnet-1'],
+          securityGroupIds: ['sg-1'],
+        }),
+      },
+    });
+
+    const epLive = ls.components.find(c => c.id === 'secrets-ep')!;
+    expect(epLive.type).toBe('NetworkAndCompute.IaaS.AwsVpcEndpoint');
+    expect(epLive.provider).toBe('AWS');
+    expect(epLive.deliveryModel).toBe('IaaS');
+    expect(epLive.parameters.serviceName).toBe(
+      'com.amazonaws.eu-central-1.secretsmanager',
+    );
+    expect(epLive.parameters.endpointType).toBe('Interface');
+    expect(epLive.parameters.privateDnsEnabled).toBe(true);
+    expect(epLive.parameters.subnetIds).toEqual(['subnet-1']);
+    expect(epLive.parameters.securityGroupIds).toEqual(['sg-1']);
+
+    expect(() =>
+      f.toLiveSystem({
+        name: 'ep-bad',
+        environment,
+        select: {
+          vpc: AwsVpc({}),
+          subnet: AwsSubnet({}),
+          sg: AwsSecurityGroup({}),
+          // @ts-expect-error AwsVpc cannot satisfy NetworkAndCompute.VpcEndpoint
+          'secrets-ep': AwsVpc({}),
         },
       }),
     ).toThrow(/does not satisfy/);

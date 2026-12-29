@@ -402,6 +402,63 @@ describe('CustomWorkloads domain on the locked Fractal model', () => {
     });
   });
 
+  it('AwsLambda forwards vpcConfig, ephemeralStorageMb, and eventSourceMappings', () => {
+    const ls = createFractal({
+      id: 'lambda-ext',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => ({
+        fn: bp.add(
+          Function({id: 'ingest-fn'})
+            .withMemory(512)
+            .withTimeout(30),
+        ),
+      }),
+    }).toLiveSystem({
+      name: 'acme-lambda-ext',
+      environment,
+      select: {
+        'ingest-fn': AwsLambda({
+          region: 'eu-central-1',
+          packageType: 'image',
+          vpcConfig: {
+            subnetIds: ['subnet-1', 'subnet-2'],
+            securityGroupIds: ['sg-1'],
+          },
+          ephemeralStorageMb: 2048,
+          eventSourceMappings: [
+            {
+              queueArn: 'arn:aws:sqs:eu-central-1:123456789012:orders.fifo',
+              batchSize: 10,
+              maximumBatchingWindowSeconds: 5,
+              enabled: true,
+            },
+          ],
+        }),
+      },
+    });
+
+    const fn = ls.components.find(c => c.id === 'ingest-fn')!;
+    expect(fn.type).toBe('CustomWorkloads.FaaS.AwsLambda');
+    expect(fn.provider).toBe('AWS');
+    expect(fn.parameters.packageType).toBe('image');
+    expect(fn.parameters.memoryMb).toBe(512);
+    expect(fn.parameters.timeoutSeconds).toBe(30);
+    expect(fn.parameters.vpcConfig).toEqual({
+      subnetIds: ['subnet-1', 'subnet-2'],
+      securityGroupIds: ['sg-1'],
+    });
+    expect(fn.parameters.ephemeralStorageMb).toBe(2048);
+    expect(fn.parameters.eventSourceMappings).toEqual([
+      {
+        queueArn: 'arn:aws:sqs:eu-central-1:123456789012:orders.fifo',
+        batchSize: 10,
+        maximumBatchingWindowSeconds: 5,
+        enabled: true,
+      },
+    ]);
+  });
+
   it('selecting an offer that does not satisfy the Component is a type error AND throws', () => {
     expect(() =>
       authorFractal().toLiveSystem({

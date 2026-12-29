@@ -6,6 +6,7 @@
  *   - Storage.RelationalDbms
  *   - Storage.RelationalDatabase
  *   - Storage.Search
+ *   - Storage.ContainerRegistry
  *
  * Each agnostic parameter is a typed `.withXxx()` guardrail setter (locks the
  * key at design time). Built exclusively on the LOCKED engine in ../core.
@@ -214,3 +215,37 @@ export const Search = <const Id extends string>(cfg: {
   displayName?: string;
 }): SearchNode<Id> =>
   searchNode<Id>(newNode(cfg.id, 'Storage.Search', cfg.displayName));
+
+// ── Storage.ContainerRegistry ────────────────────────────────────────────────
+export type ContainerRegistryNode<Id extends string = string> = ComponentNode<
+  Id,
+  'Storage.ContainerRegistry'
+> & {
+  withImmutableTags: (v: boolean) => ContainerRegistryNode<Id>;
+  withScanOnPush: (v: boolean) => ContainerRegistryNode<Id>;
+  withEncryption: (v: 'at-rest' | 'none') => ContainerRegistryNode<Id>;
+  withRetentionDays: (v: number) => ContainerRegistryNode<Id>;
+  withTags: (v: Record<string, string>) => ContainerRegistryNode<Id>;
+  dependsOn: (other: AnyNode) => ContainerRegistryNode<Id>;
+};
+const containerRegistryNode = <Id extends string>(
+  s: NodeState,
+): ContainerRegistryNode<Id> => ({
+  state: s,
+  withImmutableTags: v =>
+    containerRegistryNode<Id>(guardrail(s, 'immutableTags', v)),
+  withScanOnPush: v => containerRegistryNode<Id>(guardrail(s, 'scanOnPush', v)),
+  withEncryption: v => containerRegistryNode<Id>(guardrail(s, 'encryption', v)),
+  withRetentionDays: v =>
+    containerRegistryNode<Id>(guardrail(s, 'retentionDays', v)),
+  withTags: v => containerRegistryNode<Id>(guardrail(s, 'tags', v)),
+  dependsOn: other =>
+    containerRegistryNode<Id>(addDependency(s, other.state.id)),
+});
+export const ContainerRegistry = <const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+}): ContainerRegistryNode<Id> =>
+  containerRegistryNode<Id>(
+    newNode(cfg.id, 'Storage.ContainerRegistry', cfg.displayName),
+  );

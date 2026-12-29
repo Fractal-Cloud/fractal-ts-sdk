@@ -633,3 +633,23 @@ export const StorageOpenSearch = defineOffer<
     }
   },
 });
+
+// ── Storage.ContainerRegistry offers ─────────────────────────────────────────
+export const AwsEcrRepository = defineOffer<
+  'Storage.ContainerRegistry',
+  {
+    region?: string;
+    repositoryName?: string;
+    imageTagMutability?: 'MUTABLE' | 'IMMUTABLE';
+    scanOnPush?: boolean;
+    encryptionType?: 'AES256' | 'KMS';
+    kmsKeyArn?: string;
+    lifecyclePolicy?: string;
+    forceDelete?: boolean;
+  }
+>({
+  satisfies: 'Storage.ContainerRegistry',
+  offerType: 'Storage.PaaS.AwsEcrRepository',
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+});

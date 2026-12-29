@@ -4,6 +4,8 @@
  * Abstract, vendor-agnostic capability contracts:
  *   - Security.ServiceMesh
  *   - Security.IdentityProvider
+ *   - Security.SecretStore
+ *   - Security.EncryptionKey
  *
  * Each agnostic parameter is a typed `.withXxx()` guardrail setter (locks the
  * key at design time). Built exclusively on the LOCKED engine in ../core.
@@ -111,3 +113,66 @@ export type IdentityProviderClientLink = {
   logoutUris?: string[];
   scopes?: string[];
 };
+
+// ── Security.SecretStore ─────────────────────────────────────────────────────
+export type SecretStoreNode<Id extends string = string> = ComponentNode<
+  Id,
+  'Security.SecretStore'
+> & {
+  withRotationDays: (v: number) => SecretStoreNode<Id>;
+  withRecoveryWindowDays: (v: number) => SecretStoreNode<Id>;
+  withDescription: (v: string) => SecretStoreNode<Id>;
+  withTags: (v: Record<string, string>) => SecretStoreNode<Id>;
+  dependsOn: (other: AnyNode) => SecretStoreNode<Id>;
+};
+const secretStoreNode = <Id extends string>(
+  s: NodeState,
+): SecretStoreNode<Id> => ({
+  state: s,
+  withRotationDays: v => secretStoreNode<Id>(guardrail(s, 'rotationDays', v)),
+  withRecoveryWindowDays: v =>
+    secretStoreNode<Id>(guardrail(s, 'recoveryWindowDays', v)),
+  withDescription: v => secretStoreNode<Id>(guardrail(s, 'description', v)),
+  withTags: v => secretStoreNode<Id>(guardrail(s, 'tags', v)),
+  dependsOn: other => secretStoreNode<Id>(addDependency(s, other.state.id)),
+});
+export const SecretStore = <const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+}): SecretStoreNode<Id> =>
+  secretStoreNode<Id>(newNode(cfg.id, 'Security.SecretStore', cfg.displayName));
+
+// ── Security.EncryptionKey ───────────────────────────────────────────────────
+export type EncryptionKeyNode<Id extends string = string> = ComponentNode<
+  Id,
+  'Security.EncryptionKey'
+> & {
+  withKeyRotationEnabled: (v: boolean) => EncryptionKeyNode<Id>;
+  withKeyUsage: (
+    v: 'ENCRYPT_DECRYPT' | 'SIGN_VERIFY' | string,
+  ) => EncryptionKeyNode<Id>;
+  withDeletionWindowDays: (v: number) => EncryptionKeyNode<Id>;
+  withDescription: (v: string) => EncryptionKeyNode<Id>;
+  withTags: (v: Record<string, string>) => EncryptionKeyNode<Id>;
+  dependsOn: (other: AnyNode) => EncryptionKeyNode<Id>;
+};
+const encryptionKeyNode = <Id extends string>(
+  s: NodeState,
+): EncryptionKeyNode<Id> => ({
+  state: s,
+  withKeyRotationEnabled: v =>
+    encryptionKeyNode<Id>(guardrail(s, 'keyRotationEnabled', v)),
+  withKeyUsage: v => encryptionKeyNode<Id>(guardrail(s, 'keyUsage', v)),
+  withDeletionWindowDays: v =>
+    encryptionKeyNode<Id>(guardrail(s, 'deletionWindowDays', v)),
+  withDescription: v => encryptionKeyNode<Id>(guardrail(s, 'description', v)),
+  withTags: v => encryptionKeyNode<Id>(guardrail(s, 'tags', v)),
+  dependsOn: other => encryptionKeyNode<Id>(addDependency(s, other.state.id)),
+});
+export const EncryptionKey = <const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+}): EncryptionKeyNode<Id> =>
+  encryptionKeyNode<Id>(
+    newNode(cfg.id, 'Security.EncryptionKey', cfg.displayName),
+  );

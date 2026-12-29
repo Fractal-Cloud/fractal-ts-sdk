@@ -411,6 +411,23 @@ export const AwsCloudFront = defineOffer<
     }
   },
 });
+export const AwsApiGateway = defineOffer<
+  'APIManagement.ApiGateway',
+  {
+    region?: string;
+    apiName?: string;
+    protocolType?: 'HTTP' | 'REST' | 'WEBSOCKET';
+    stageName?: string;
+    description?: string;
+    endpointType?: 'REGIONAL' | 'EDGE' | 'PRIVATE';
+    disableExecuteApiEndpoint?: boolean;
+  }
+>({
+  satisfies: 'APIManagement.ApiGateway',
+  offerType: 'APIManagement.PaaS.AwsApiGateway',
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+});
 export const AzureApiManagement = defineOffer<
   'APIManagement.ApiGateway',
   ContractConfig<typeof APIManagement_PaaS_AzureApiManagement>

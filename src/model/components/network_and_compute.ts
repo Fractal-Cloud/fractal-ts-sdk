@@ -208,3 +208,33 @@ export const LoadBalancer = <const Id extends string>(cfg: {
       newNode(cfg.id, 'NetworkAndCompute.LoadBalancer', cfg.displayName),
     ),
   );
+
+// ── VpcEndpoint ──────────────────────────────────────────────────────────────
+export type VpcEndpointNode<Id extends string = string> = ComponentNode<
+  Id,
+  'NetworkAndCompute.VpcEndpoint'
+> & {
+  withServiceName: (v: string) => VpcEndpointNode<Id>;
+  withEndpointType: (v: string) => VpcEndpointNode<Id>;
+  withPrivateDnsEnabled: (v: boolean) => VpcEndpointNode<Id>;
+  withTags: (v: Record<string, string>) => VpcEndpointNode<Id>;
+  dependsOn: (other: AnyNode) => VpcEndpointNode<Id>;
+};
+const vpcEndpointNode = <Id extends string>(
+  s: NodeState,
+): VpcEndpointNode<Id> => ({
+  state: s,
+  withServiceName: v => vpcEndpointNode<Id>(guardrail(s, 'serviceName', v)),
+  withEndpointType: v => vpcEndpointNode<Id>(guardrail(s, 'endpointType', v)),
+  withPrivateDnsEnabled: v =>
+    vpcEndpointNode<Id>(guardrail(s, 'privateDnsEnabled', v)),
+  withTags: v => vpcEndpointNode<Id>(guardrail(s, 'tags', v)),
+  dependsOn: other => vpcEndpointNode<Id>(addDependency(s, other.state.id)),
+});
+export const VpcEndpoint = <const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+}): VpcEndpointNode<Id> =>
+  vpcEndpointNode<Id>(
+    newNode(cfg.id, 'NetworkAndCompute.VpcEndpoint', cfg.displayName),
+  );
