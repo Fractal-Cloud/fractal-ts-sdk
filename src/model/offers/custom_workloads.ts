@@ -512,13 +512,29 @@ export const K8sWorkload = defineOffer<
 });
 
 // ── Function offers ──────────────────────────────────────────────────────────
+export type AwsLambdaVpcConfig = {
+  subnetIds: string[];
+  securityGroupIds: string[];
+};
+
+export type AwsLambdaEventSourceMapping = {
+  queueArn: string;
+  batchSize?: number;
+  maximumBatchingWindowSeconds?: number;
+  enabled?: boolean;
+};
+
 export const AwsLambda = defineOffer<
   'CustomWorkloads.Function',
   ContractConfig<
     typeof CustomWorkloads_FaaS_AwsLambda,
     'environment' | 'runtime' | 'sourceArtifact',
-    {roleArn: string; handler: string}
-  >
+    {packageType?: 'image' | 'zip'}
+  > & {
+    vpcConfig?: AwsLambdaVpcConfig;
+    ephemeralStorageMb?: number;
+    eventSourceMappings?: AwsLambdaEventSourceMapping[];
+  }
 >({
   satisfies: 'CustomWorkloads.Function',
   contract: CustomWorkloads_FaaS_AwsLambda,

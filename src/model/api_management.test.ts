@@ -7,7 +7,11 @@
 import {describe, it, expect} from 'vitest';
 import {createFractal} from './core';
 import {ApiGateway, Route} from './components/api_management';
-import {AwsCloudFront, Ambassador} from './offers/api_management';
+import {
+  AwsCloudFront,
+  AwsApiGateway,
+  Ambassador,
+} from './offers/api_management';
 
 const environment = {};
 const boundedContextId = {id: 'reusable-templates'};
@@ -78,6 +82,37 @@ describe('Locked Fractal model — APIManagement', () => {
     expect(gw.type).toBe('APIManagement.CaaS.Ambassador');
     expect(gw.provider).toBeUndefined();
     expect(gw.parameters).toEqual({host: 'api.example.com'});
+  });
+
+  it('AWS selection: AwsApiGateway emits APIManagement.PaaS.AwsApiGateway with routes and config', () => {
+    const ls = authorFractal()
+      .specialize()
+      .withRoute({path: '/orders', methods: ['GET', 'POST'], upstream: 'fn'})
+      .toLiveSystem({
+        name: 'acme-apigw',
+        environment,
+        select: {
+          'api-gateway': AwsApiGateway({
+            region: 'eu-central-1',
+            apiName: 'orders-api',
+            protocolType: 'HTTP',
+            stageName: 'v1',
+          }),
+        },
+      });
+
+    const gw = ls.components.find(c => c.id === 'api-gateway')!;
+    expect(gw.type).toBe('APIManagement.PaaS.AwsApiGateway');
+    expect(gw.provider).toBe('AWS');
+    expect(gw.deliveryModel).toBe('PaaS');
+    expect(gw.parameters.protocolType).toBe('HTTP');
+    expect(gw.parameters.stageName).toBe('v1');
+    expect(gw.parameters.httpsOnly).toBe(true);
+    expect(gw.parameters.routes as Route[]).toContainEqual({
+      path: '/orders',
+      methods: ['GET', 'POST'],
+      upstream: 'fn',
+    });
   });
 
   it('a missing component selection is a type error AND throws', () => {

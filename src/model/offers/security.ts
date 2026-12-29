@@ -87,3 +87,43 @@ export const EntraExternalId = defineOffer<
     ),
   },
 });
+
+// ── Security.SecretStore offers ──────────────────────────────────────────────
+export const AwsSecretsManagerSecret = defineOffer<
+  'Security.SecretStore',
+  {
+    region?: string;
+    secretName?: string;
+    description?: string;
+    kmsKeyId?: string;
+    recoveryWindowInDays?: number;
+    rotationDays?: number;
+    secretString?: string;
+  }
+>({
+  satisfies: 'Security.SecretStore',
+  offerType: 'Security.PaaS.AwsSecretsManagerSecret',
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+});
+
+// ── Security.EncryptionKey offers ────────────────────────────────────────────
+export const AwsKmsKey = defineOffer<
+  'Security.EncryptionKey',
+  {
+    region?: string;
+    alias?: string;
+    description?: string;
+    keyUsage?: 'ENCRYPT_DECRYPT' | 'SIGN_VERIFY' | 'GENERATE_VERIFY_MAC';
+    keySpec?: string;
+    enableKeyRotation?: boolean;
+    pendingWindowInDays?: number;
+    policy?: string;
+    multiRegion?: boolean;
+  }
+>({
+  satisfies: 'Security.EncryptionKey',
+  offerType: 'Security.PaaS.AwsKmsKey',
+  provider: 'AWS',
+  deliveryModel: 'PaaS',
+});

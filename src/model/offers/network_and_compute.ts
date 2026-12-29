@@ -1260,3 +1260,24 @@ export const OpenshiftService = defineOffer<
   },
   validate: requireOpenshiftServiceSubnets,
 });
+
+// ── VpcEndpoint ──────────────────────────────────────────────────────────────
+export const AwsVpcEndpoint = defineOffer<
+  'NetworkAndCompute.VpcEndpoint',
+  {
+    region?: string;
+    serviceName?: string;
+    endpointType?: 'Interface' | 'Gateway' | 'GatewayLoadBalancer';
+    vpcId?: string;
+    subnetIds?: string[];
+    securityGroupIds?: string[];
+    routeTableIds?: string[];
+    privateDnsEnabled?: boolean;
+    policy?: string;
+  }
+>({
+  satisfies: 'NetworkAndCompute.VpcEndpoint',
+  offerType: 'NetworkAndCompute.IaaS.AwsVpcEndpoint',
+  provider: 'AWS',
+  deliveryModel: 'IaaS',
+});

@@ -14,9 +14,11 @@ import {
   ObjectStorage,
   RelationalDbms,
   RelationalDatabase,
+  ContainerRegistry,
 } from './components/storage';
 import {
   AwsS3,
+  AwsEcrRepository,
   AwsRdsPostgresDbms,
   AwsRdsPostgresDatabase,
   AzurePostgresDbms,
@@ -318,6 +320,72 @@ describe('Storage domain on the locked Fractal model', () => {
           ...fullSelect(),
           // @ts-expect-error AzurePostgresDatabase (Storage.RelationalDatabase) cannot satisfy Storage.ObjectStorage
           uploads: AzurePostgresDatabase({}),
+        },
+      }),
+    ).toThrow(/does not satisfy/);
+  });
+
+  it('ContainerRegistry + AwsEcrRepository emit Storage.PaaS.AwsEcrRepository with guardrails and config', () => {
+    const f = createFractal({
+      id: 'ecr-stack',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => {
+        const reg = bp.add(
+          ContainerRegistry({id: 'app-reg', displayName: 'App Registry'})
+            .withImmutableTags(true)
+            .withScanOnPush(true)
+            .withEncryption('at-rest')
+            .withRetentionDays(30)
+            .withTags({team: 'platform'}),
+        );
+        return {reg};
+      },
+    });
+
+    const bpReg = f.blueprint.components.find(c => c.id === 'app-reg')!;
+    expect(bpReg.component).toBe('Storage.ContainerRegistry');
+    expect(bpReg.locked).toEqual(
+      expect.arrayContaining([
+        'immutableTags',
+        'scanOnPush',
+        'encryption',
+        'retentionDays',
+        'tags',
+      ]),
+    );
+
+    const ls = f.toLiveSystem({
+      name: 'ecr-prod',
+      environment,
+      select: {
+        'app-reg': AwsEcrRepository({
+          region: 'eu-central-1',
+          repositoryName: 'acme/api',
+          imageTagMutability: 'IMMUTABLE',
+          encryptionType: 'KMS',
+          kmsKeyArn: 'arn:aws:kms:eu-central-1:123456789012:key/abc',
+          forceDelete: false,
+        }),
+      },
+    });
+
+    const liveReg = ls.components.find(c => c.id === 'app-reg')!;
+    expect(liveReg.type).toBe('Storage.PaaS.AwsEcrRepository');
+    expect(liveReg.provider).toBe('AWS');
+    expect(liveReg.deliveryModel).toBe('PaaS');
+    expect(liveReg.parameters.repositoryName).toBe('acme/api');
+    expect(liveReg.parameters.imageTagMutability).toBe('IMMUTABLE');
+    expect(liveReg.parameters.scanOnPush).toBe(true);
+    expect(liveReg.parameters.encryptionType).toBe('KMS');
+
+    expect(() =>
+      f.toLiveSystem({
+        name: 'ecr-bad',
+        environment,
+        select: {
+          // @ts-expect-error AwsS3 cannot satisfy Storage.ContainerRegistry
+          'app-reg': AwsS3({}),
         },
       }),
     ).toThrow(/does not satisfy/);

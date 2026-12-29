@@ -15,8 +15,17 @@ import {
   ServiceMesh,
   IdentityProvider,
   IdentityProviderClientLink,
+  SecretStore,
+  EncryptionKey,
 } from './components/security';
-import {Ocelot, Cognito, Keycloak, EntraExternalId} from './offers/security';
+import {
+  Ocelot,
+  Cognito,
+  Keycloak,
+  EntraExternalId,
+  AwsSecretsManagerSecret,
+  AwsKmsKey,
+} from './offers/security';
 import {Workload} from './components/custom_workloads';
 import * as generatedSecurity from './offers/generated/security';
 
@@ -238,5 +247,100 @@ describe('Ocelot routing', () => {
     ).not.toContain('Security.CaaS.Ocelot');
     expect(Ocelot.contract).toBeUndefined();
     expect(Ocelot.offerType).toBe('Security.CaaS.Ocelot');
+  });
+
+  it('SecretStore + EncryptionKey with AwsSecretsManagerSecret + AwsKmsKey', () => {
+    const f = createFractal({
+      id: 'secrets-and-keys',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => {
+        const kms = bp.add(
+          EncryptionKey({id: 'cmk', displayName: 'App KMS Key'})
+            .withKeyRotationEnabled(true)
+            .withKeyUsage('ENCRYPT_DECRYPT')
+            .withDeletionWindowDays(30)
+            .withDescription('Customer managed key')
+            .withTags({team: 'security'}),
+        );
+        const secret = bp.add(
+          SecretStore({id: 'db-secret', displayName: 'DB Secret'})
+            .withRotationDays(30)
+            .withRecoveryWindowDays(7)
+            .withDescription('App DB credentials')
+            .withTags({team: 'security'})
+            .dependsOn(kms),
+        );
+        return {kms, secret};
+      },
+    });
+
+    const bpKms = f.blueprint.components.find(c => c.id === 'cmk')!;
+    expect(bpKms.component).toBe('Security.EncryptionKey');
+    expect(bpKms.locked).toEqual(
+      expect.arrayContaining([
+        'keyRotationEnabled',
+        'keyUsage',
+        'deletionWindowDays',
+        'description',
+        'tags',
+      ]),
+    );
+
+    const bpSecret = f.blueprint.components.find(c => c.id === 'db-secret')!;
+    expect(bpSecret.component).toBe('Security.SecretStore');
+    expect(bpSecret.dependencies).toContain('cmk');
+    expect(bpSecret.locked).toEqual(
+      expect.arrayContaining([
+        'rotationDays',
+        'recoveryWindowDays',
+        'description',
+        'tags',
+      ]),
+    );
+
+    const ls = f.toLiveSystem({
+      name: 'sec-prod',
+      environment,
+      select: {
+        cmk: AwsKmsKey({
+          region: 'eu-central-1',
+          alias: 'alias/acme-cmk',
+          enableKeyRotation: true,
+          pendingWindowInDays: 30,
+        }),
+        'db-secret': AwsSecretsManagerSecret({
+          region: 'eu-central-1',
+          secretName: 'acme/db',
+          recoveryWindowInDays: 7,
+        }),
+      },
+    });
+
+    const byId = Object.fromEntries(ls.components.map(c => [c.id, c]));
+    expect(byId['cmk'].type).toBe('Security.PaaS.AwsKmsKey');
+    expect(byId['cmk'].provider).toBe('AWS');
+    expect(byId['cmk'].deliveryModel).toBe('PaaS');
+    expect(byId['cmk'].parameters.alias).toBe('alias/acme-cmk');
+
+    expect(byId['db-secret'].type).toBe(
+      'Security.PaaS.AwsSecretsManagerSecret',
+    );
+    expect(byId['db-secret'].provider).toBe('AWS');
+    expect(byId['db-secret'].deliveryModel).toBe('PaaS');
+    expect(byId['db-secret'].dependencies).toContain('cmk');
+    expect(byId['db-secret'].parameters.secretName).toBe('acme/db');
+
+    expect(() =>
+      f.toLiveSystem({
+        name: 'sec-bad',
+        environment,
+        select: {
+          // @ts-expect-error AwsSecretsManagerSecret cannot satisfy Security.EncryptionKey
+          cmk: AwsSecretsManagerSecret({}),
+          'db-secret': AwsSecretsManagerSecret({}),
+        },
+      }),
+    ).toThrow(/does not satisfy/);
   });
 });

@@ -141,6 +141,10 @@ export const CATALOGUE_COMPONENTS: Readonly<
     default: 'IaaS',
     types: {IaaS: 'NetworkAndCompute.IaaS.VirtualNetwork'},
   },
+  'NetworkAndCompute.VpcEndpoint': {
+    default: 'IaaS',
+    types: {IaaS: 'NetworkAndCompute.IaaS.VpcEndpoint'},
+  },
 
   'Observability.Logging': {
     default: 'CaaS',
@@ -163,9 +167,17 @@ export const CATALOGUE_COMPONENTS: Readonly<
     types: {CaaS: 'Observability.CaaS.Visualization'},
   },
 
+  'Security.EncryptionKey': {
+    default: 'PaaS',
+    types: {PaaS: 'Security.PaaS.EncryptionKey'},
+  },
   'Security.IdentityProvider': {
     default: 'PaaS',
     types: {PaaS: 'Security.PaaS.IdentityProvider'},
+  },
+  'Security.SecretStore': {
+    default: 'PaaS',
+    types: {PaaS: 'Security.PaaS.SecretStore'},
   },
   'Security.ServiceMesh': {
     default: 'CaaS',
@@ -175,6 +187,10 @@ export const CATALOGUE_COMPONENTS: Readonly<
   'Storage.BlockVolume': {
     default: 'IaaS',
     types: {IaaS: 'Storage.IaaS.BlockVolume'},
+  },
+  'Storage.ContainerRegistry': {
+    default: 'PaaS',
+    types: {PaaS: 'Storage.PaaS.ContainerRegistry'},
   },
   'Storage.DocumentDbms': {
     default: 'PaaS',

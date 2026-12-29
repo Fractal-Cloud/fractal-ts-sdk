@@ -10,7 +10,12 @@
 import {describe, it, expect} from 'vitest';
 import {createFractal} from './core';
 import {Broker, MessagingEntity} from './components/messaging';
-import {AzureServiceBus, AzureServiceBusTopic} from './offers/messaging';
+import {
+  AzureServiceBus,
+  AzureServiceBusTopic,
+  AwsMessaging,
+  AwsSqsQueue,
+} from './offers/messaging';
 
 const environment = {id: 'test-env'};
 const boundedContextId = {id: 'reusable-templates'};
@@ -335,5 +340,39 @@ describe('Messaging domain — event-backbone', () => {
         },
       }),
     ).toThrow(/does not satisfy/);
+  });
+
+  it('AWS selection: AwsMessaging + AwsSqsQueue with FIFO enabled', () => {
+    const ls = authorFractalWithTier(undefined).toLiveSystem({
+      name: 'acme-sqs-fifo',
+      environment,
+      select: {
+        broker: AwsMessaging({region: 'eu-central-1'}),
+        'orders-topic': AwsSqsQueue({
+          fifo: true,
+          contentBasedDeduplication: true,
+          visibilityTimeoutSeconds: 90,
+        }),
+        'shipments-topic': AwsSqsQueue({}),
+      },
+    });
+
+    const byId = Object.fromEntries(ls.components.map(c => [c.id, c]));
+    expect(byId['broker'].type).toBe('Messaging.PaaS.AwsMessaging');
+    expect(byId['broker'].provider).toBe('AWS');
+
+    expect(byId['orders-topic'].type).toBe('Messaging.PaaS.AwsSqsQueue');
+    expect(byId['orders-topic'].provider).toBe('AWS');
+    expect(byId['orders-topic'].parameters.fifo).toBe(true);
+    expect(byId['orders-topic'].parameters.contentBasedDeduplication).toBe(
+      true,
+    );
+    expect(byId['orders-topic'].parameters.visibilityTimeoutSeconds).toBe(90);
+    expect(byId['orders-topic'].parameters.messageRetentionSeconds).toBe(
+      259200,
+    );
+
+    expect(byId['shipments-topic'].type).toBe('Messaging.PaaS.AwsSqsQueue');
+    expect(byId['shipments-topic'].parameters.fifo).toBeUndefined();
   });
 });
