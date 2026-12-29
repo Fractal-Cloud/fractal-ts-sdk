@@ -268,9 +268,9 @@ describe('Ocelot routing', () => {
             .withRotationDays(30)
             .withRecoveryWindowDays(7)
             .withDescription('App DB credentials')
-            .withTags({team: 'security'})
-            .dependsOn(kms),
+            .withTags({team: 'security'}),
         );
+        bp.link(secret, kms);
         return {kms, secret};
       },
     });
@@ -289,7 +289,8 @@ describe('Ocelot routing', () => {
 
     const bpSecret = f.blueprint.components.find(c => c.id === 'db-secret')!;
     expect(bpSecret.component).toBe('Security.SecretStore');
-    expect(bpSecret.dependencies).toContain('cmk');
+    expect(bpSecret.dependencies).toEqual([]);
+    expect(bpSecret.links).toEqual([{componentId: 'cmk', settings: {}}]);
     expect(bpSecret.locked).toEqual(
       expect.arrayContaining([
         'rotationDays',
@@ -328,7 +329,8 @@ describe('Ocelot routing', () => {
     );
     expect(byId['db-secret'].provider).toBe('AWS');
     expect(byId['db-secret'].deliveryModel).toBe('PaaS');
-    expect(byId['db-secret'].dependencies).toContain('cmk');
+    expect(byId['db-secret'].dependencies).toEqual([]);
+    expect(byId['db-secret'].links).toEqual([{componentId: 'cmk', settings: {}}]);
     expect(byId['db-secret'].parameters.secretName).toBe('acme/db');
     expect(byId['db-secret'].parameters.recoveryWindowDays).toBe(7);
     expect(byId['db-secret'].parameters.recoveryWindowInDays).toBeUndefined();

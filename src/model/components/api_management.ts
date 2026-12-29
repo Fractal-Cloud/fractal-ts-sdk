@@ -24,15 +24,12 @@ export type Route = {
 };
 
 // ── ApiGateway ───────────────────────────────────────────────────────────────
-export type ApiGatewayNode<Id extends string = string> = ComponentNode<
-  Id,
-  'APIManagement.ApiGateway'
-> & {
-  withHttpsOnly: (v: boolean) => ApiGatewayNode<Id>;
-  withCustomDomain: (v: string) => ApiGatewayNode<Id>;
-  withCors: (v: {allowOrigins: string[]}) => ApiGatewayNode<Id>;
-  withRateLimit: (v: {requestsPerSecond: number}) => ApiGatewayNode<Id>;
-  withRoutes: (v: Route[]) => ApiGatewayNode<Id>;
+interface ApiGatewaySetters<Self> {
+  withHttpsOnly: (v: boolean) => Self;
+  withCustomDomain: (v: string) => Self;
+  withCors: (v: {allowOrigins: string[]}) => Self;
+  withRateLimit: (v: {requestsPerSecond: number}) => Self;
+  withRoutes: (v: Route[]) => Self;
   /**
    * Ask for access to environment DNS zones, e.g. `[{name: 'example.com',
    * access: {TXT: 'write'}}]`: the control plane grants the component's own
@@ -43,13 +40,37 @@ export type ApiGatewayNode<Id extends string = string> = ComponentNode<
    * A `TraefikGateway` with TXT write on the zone of its hosts issues its own
    * certificate (ACME DNS-01); see its `acmeEmail` and `acmeServer`.
    */
-  withDnsZones: (zones: readonly DnsZoneAccessRequest[]) => ApiGatewayNode<Id>;
-  /**
-   * Declare a structural dependency: e.g. the ContainerPlatform a self-hosted
-   * offer is installed on, which its agent requires.
-   */
-  dependsOn: (other: AnyNode) => ApiGatewayNode<Id>;
-};
+  withDnsZones: (zones: readonly DnsZoneAccessRequest[]) => Self;
+}
+export type ApiGatewayRootNode<Id extends string = string> = ComponentNode<
+  Id,
+  'APIManagement.ApiGateway'
+> &
+  ApiGatewaySetters<ApiGatewayRootNode<Id>>;
+export type ApiGatewayNode<Id extends string = string> = ComponentNode<
+  Id,
+  'APIManagement.ApiGateway'
+> &
+  ApiGatewaySetters<ApiGatewayNode<Id>> & {
+    /**
+     * Declare a structural dependency: e.g. the ContainerPlatform a self-hosted
+     * offer is installed on, which its agent requires.
+     */
+    dependsOn: (other: AnyNode) => ApiGatewayNode<Id>;
+  };
+const apiGatewayRootNode = <Id extends string>(
+  s: NodeState,
+): ApiGatewayRootNode<Id> => ({
+  state: s,
+  withHttpsOnly: v => apiGatewayRootNode<Id>(guardrail(s, 'httpsOnly', v)),
+  withCustomDomain: v =>
+    apiGatewayRootNode<Id>(guardrail(s, 'customDomain', v)),
+  withCors: v => apiGatewayRootNode<Id>(guardrail(s, 'cors', v)),
+  withRateLimit: v => apiGatewayRootNode<Id>(guardrail(s, 'rateLimit', v)),
+  withRoutes: v => apiGatewayRootNode<Id>(guardrail(s, 'routes', v)),
+  withDnsZones: zones =>
+    apiGatewayRootNode<Id>(withDnsZonesParameter(s, zones)),
+});
 const apiGatewayNode = <Id extends string>(
   s: NodeState,
 ): ApiGatewayNode<Id> => ({
@@ -62,17 +83,30 @@ const apiGatewayNode = <Id extends string>(
   withDnsZones: zones => apiGatewayNode<Id>(withDnsZonesParameter(s, zones)),
   dependsOn: other => apiGatewayNode<Id>(addDependency(s, other.state.id)),
 });
-export const ApiGateway = <const Id extends string>(cfg: {
+export function ApiGateway<const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+  deliveryModel: 'PaaS';
+}): ApiGatewayRootNode<Id>;
+export function ApiGateway<const Id extends string>(cfg: {
   id: Id;
   displayName?: string;
   /** `PaaS` (default) or `CaaS`: the catalogue keeps one gateway component per model. */
   deliveryModel?: 'PaaS' | 'CaaS';
-}): ApiGatewayNode<Id> =>
-  apiGatewayNode<Id>(
-    newNode(
-      cfg.id,
-      'APIManagement.ApiGateway',
-      cfg.displayName,
-      cfg.deliveryModel,
-    ),
+}): ApiGatewayNode<Id>;
+export function ApiGateway<const Id extends string>(cfg: {
+  id: Id;
+  displayName?: string;
+  /** `PaaS` (default) or `CaaS`: the catalogue keeps one gateway component per model. */
+  deliveryModel?: 'PaaS' | 'CaaS';
+}): ApiGatewayNode<Id> | ApiGatewayRootNode<Id> {
+  const s = newNode(
+    cfg.id,
+    'APIManagement.ApiGateway',
+    cfg.displayName,
+    cfg.deliveryModel,
   );
+  return cfg.deliveryModel === 'PaaS'
+    ? apiGatewayRootNode<Id>(s)
+    : apiGatewayNode<Id>(s);
+}

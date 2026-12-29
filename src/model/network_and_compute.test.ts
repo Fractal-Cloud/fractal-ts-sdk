@@ -326,10 +326,10 @@ describe('NetworkAndCompute domain', () => {
             .withEndpointType('Interface')
             .withPrivateDnsEnabled(true)
             .withTags({env: 'prod'})
-            .dependsOn(vpc)
-            .dependsOn(subnet)
-            .dependsOn(sg),
+            .dependsOn(vpc),
         );
+        bp.link(ep, subnet);
+        bp.link(ep, sg);
         return {vpc, subnet, sg, ep};
       },
     });
@@ -344,7 +344,11 @@ describe('NetworkAndCompute domain', () => {
         'tags',
       ]),
     );
-    expect(epBp.dependencies).toEqual(['vpc', 'subnet', 'sg']);
+    expect(epBp.dependencies).toEqual(['vpc']);
+    expect(epBp.links).toEqual([
+      {componentId: 'subnet', settings: {}},
+      {componentId: 'sg', settings: {}},
+    ]);
 
     const ls = f.toLiveSystem({
       name: 'ep-prod',
