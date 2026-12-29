@@ -330,6 +330,35 @@ describe('Ocelot routing', () => {
     expect(byId['db-secret'].deliveryModel).toBe('PaaS');
     expect(byId['db-secret'].dependencies).toContain('cmk');
     expect(byId['db-secret'].parameters.secretName).toBe('acme/db');
+    expect(byId['db-secret'].parameters.recoveryWindowDays).toBe(7);
+    expect(byId['db-secret'].parameters.recoveryWindowInDays).toBeUndefined();
+
+    const direct = f.toLiveSystem({
+      name: 'sec-direct',
+      environment,
+      select: {
+        cmk: AwsKmsKey({region: 'eu-central-1'}),
+        'db-secret': AwsSecretsManagerSecret({
+          region: 'eu-central-1',
+          secretName: 'acme/db',
+          recoveryWindowDays: 7,
+        }),
+      },
+    });
+    const directSecret = direct.components.find(c => c.id === 'db-secret')!;
+    expect(directSecret.parameters.recoveryWindowDays).toBe(7);
+    expect(directSecret.parameters.recoveryWindowInDays).toBeUndefined();
+
+    expect(() =>
+      f.toLiveSystem({
+        name: 'sec-conflict',
+        environment,
+        select: {
+          cmk: AwsKmsKey({region: 'eu-central-1'}),
+          'db-secret': AwsSecretsManagerSecret({recoveryWindowInDays: 14}),
+        },
+      }),
+    ).toThrow(/locked guardrail/);
 
     expect(() =>
       f.toLiveSystem({

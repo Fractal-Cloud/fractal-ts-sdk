@@ -190,7 +190,7 @@ export const CATALOGUE_COMPONENTS: Readonly<
   },
   'Storage.ContainerRegistry': {
     default: 'PaaS',
-    types: {PaaS: 'Storage.PaaS.ContainerRegistry'},
+    types: {PaaS: 'NetworkAndCompute.PaaS.ContainerRegistry'},
   },
   'Storage.DocumentDbms': {
     default: 'PaaS',

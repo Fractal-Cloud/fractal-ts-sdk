@@ -105,6 +105,8 @@ describe('Locked Fractal model — APIManagement', () => {
     expect(gw.type).toBe('APIManagement.PaaS.AwsApiGateway');
     expect(gw.provider).toBe('AWS');
     expect(gw.deliveryModel).toBe('PaaS');
+    expect(gw.parameters.name).toBe('orders-api');
+    expect(gw.parameters.apiName).toBeUndefined();
     expect(gw.parameters.protocolType).toBe('HTTP');
     expect(gw.parameters.stageName).toBe('v1');
     expect(gw.parameters.httpsOnly).toBe(true);
@@ -113,6 +115,20 @@ describe('Locked Fractal model — APIManagement', () => {
       methods: ['GET', 'POST'],
       upstream: 'fn',
     });
+
+    const direct = authorFractal().toLiveSystem({
+      name: 'acme-apigw-direct',
+      environment,
+      select: {
+        'api-gateway': AwsApiGateway({
+          region: 'eu-central-1',
+          name: 'orders-api-direct',
+        }),
+      },
+    });
+    const directGw = direct.components.find(c => c.id === 'api-gateway')!;
+    expect(directGw.parameters.name).toBe('orders-api-direct');
+    expect(directGw.parameters.apiName).toBeUndefined();
   });
 
   it('a missing component selection is a type error AND throws', () => {
