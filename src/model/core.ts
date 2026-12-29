@@ -37,6 +37,11 @@ import {
   offerTypeProblem,
 } from './offer_type_problems';
 import {liveSystemProblems} from './live_system_problems';
+import {
+  catalogueTypeForNode,
+  dependencyProblem,
+  linkProblem,
+} from './catalogue_constraints';
 import {LiveSystemStructureError} from './validation/live_system_structure_error';
 import {isRouteSettings, mergeRouteSettings} from './route_link_merge';
 import type {EnvironmentSecretsSelection} from './offers/environment_secrets_selection';
@@ -616,6 +621,24 @@ export type OperationContext = {
     settings?: Record<string, unknown>,
   ) => Transform;
 };
+const findNodeInState = (st: FractalState, id: string): NodeState | undefined =>
+  st.nodes[id] ??
+  Object.values(st.children)
+    .flat()
+    .find(c => c.id === id);
+
+const assertLinkAllowed = (source: NodeState, target: NodeState): void => {
+  const problem = linkProblem({
+    sourceId: source.id,
+    sourceType: catalogueTypeForNode(source.component, source.deliveryModel),
+    targetId: target.id,
+    targetType: catalogueTypeForNode(target.component, target.deliveryModel),
+  });
+  if (problem !== undefined) {
+    throw new Error(problem);
+  }
+};
+
 const addChild = (
   st: FractalState,
   parentId: string,
@@ -669,10 +692,17 @@ const addLink = (
   sourceId: string,
   targetId: string,
   settings: Record<string, unknown>,
-): FractalState => ({
-  ...st,
-  links: withLink(st.links, sourceId, targetId, settings),
-});
+): FractalState => {
+  const source = findNodeInState(st, sourceId);
+  const target = findNodeInState(st, targetId);
+  if (source !== undefined && target !== undefined) {
+    assertLinkAllowed(source, target);
+  }
+  return {
+    ...st,
+    links: withLink(st.links, sourceId, targetId, settings),
+  };
+};
 /** Collect a parent's child components in instantiation-context shape. */
 const childrenFor = (st: FractalState, parentId: string): ChildContext[] =>
   (st.children[parentId] ?? []).map(c => ({
@@ -999,10 +1029,12 @@ export function createFractal<
   ) => Ops;
 }): Fractal<Slots, Ops> {
   const order: string[] = [];
+  const addedNodes: Record<string, NodeState> = {};
   let linkRecords: LinkRecord[] = [];
   const bp = {
     add: <N extends AnyNode>(n: N): N => {
       order.push(n.state.id);
+      addedNodes[n.state.id] = n.state;
       return n;
     },
     link: (
@@ -1010,6 +1042,7 @@ export function createFractal<
       target: AnyNode,
       settings: Record<string, unknown> = {},
     ): void => {
+      assertLinkAllowed(source.state, target.state);
       linkRecords = withLink(
         linkRecords,
         source.state.id,
@@ -1026,6 +1059,31 @@ export function createFractal<
     const node = (slots as Record<string, AnyNode>)[key];
     nodes[node.state.id] = node.state;
     slotToId[key] = node.state.id;
+  }
+
+  const allNodes = {...addedNodes, ...nodes};
+  for (const node of Object.values(allNodes)) {
+    const sourceType = catalogueTypeForNode(node.component, node.deliveryModel);
+    for (const depId of node.dependencies) {
+      const parent = allNodes[depId];
+      if (parent === undefined) {
+        continue;
+      }
+      const problem = dependencyProblem({
+        sourceId: node.id,
+        sourceType,
+        targetId: depId,
+        targetType: catalogueTypeForNode(
+          parent.component,
+          parent.deliveryModel,
+        ),
+        modelUnstated: node.deliveryModel === undefined,
+        abstractComponent: node.component,
+      });
+      if (problem !== undefined) {
+        throw new Error(problem);
+      }
+    }
   }
 
   const fractalId = `${def.id}:${def.version.major}.${def.version.minor}.${def.version.patch}`;

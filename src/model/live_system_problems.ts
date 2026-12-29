@@ -15,6 +15,11 @@ import {
   deliveryModelOfOfferType,
   offerTypeProblem,
 } from './offer_type_problems';
+import {
+  catalogueTypeOfLiveComponent,
+  dependencyProblem,
+  linkProblem,
+} from './catalogue_constraints';
 
 const sameProvider = (a: string, b: string): boolean =>
   a.toLowerCase() === b.toLowerCase();
@@ -67,22 +72,60 @@ export const liveSystemProblems = (ls: LiveSystem): string[] => {
     );
   }
   const known = [...present].sort().join(', ');
+  const byId = new Map(ls.components.map(c => [c.id, c]));
   for (const c of ls.components) {
-    problems.push(...componentProblems(c));
+    const compProblems = componentProblems(c);
+    problems.push(...compProblems);
+    const sourceType =
+      compProblems.length === 0 && c.reference === undefined
+        ? catalogueTypeOfLiveComponent(c)
+        : undefined;
     for (const dependency of c.dependencies) {
-      if (!present.has(dependency)) {
+      const target = byId.get(dependency);
+      if (target === undefined) {
         problems.push(
           `Component '${c.id}' depends on '${dependency}', which is not a ` +
             `component of this Live System (components: ${known}).`,
         );
+        continue;
+      }
+      if (sourceType !== undefined) {
+        const targetType = catalogueTypeOfLiveComponent(target);
+        if (targetType !== undefined) {
+          const problem = dependencyProblem({
+            sourceId: c.id,
+            sourceType,
+            targetId: dependency,
+            targetType,
+          });
+          if (problem !== undefined) {
+            problems.push(problem);
+          }
+        }
       }
     }
     for (const link of c.links) {
-      if (!present.has(link.componentId)) {
+      const target = byId.get(link.componentId);
+      if (target === undefined) {
         problems.push(
           `Component '${c.id}' links to '${link.componentId}', which is not a ` +
             `component of this Live System (components: ${known}).`,
         );
+        continue;
+      }
+      if (sourceType !== undefined) {
+        const targetType = catalogueTypeOfLiveComponent(target);
+        if (targetType !== undefined) {
+          const problem = linkProblem({
+            sourceId: c.id,
+            sourceType,
+            targetId: link.componentId,
+            targetType,
+          });
+          if (problem !== undefined) {
+            problems.push(problem);
+          }
+        }
       }
     }
   }

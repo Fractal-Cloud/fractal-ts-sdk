@@ -60,7 +60,7 @@ export type SubnetNode<Id extends string = string> = ComponentNode<
   'NetworkAndCompute.Subnet'
 > & {
   withCidrBlock: (v: string) => SubnetNode<Id>;
-  dependsOn: (other: AnyNode) => SubnetNode<Id>;
+  dependsOn: (other: VirtualNetworkNode) => SubnetNode<Id>;
 };
 const subnetNode = <Id extends string>(s: NodeState): SubnetNode<Id> => ({
   state: s,
@@ -80,7 +80,7 @@ export type SecurityGroupNode<Id extends string = string> = ComponentNode<
 > & {
   withIngressRules: (v: Rule[]) => SecurityGroupNode<Id>;
   withEgressRules: (v: Rule[]) => SecurityGroupNode<Id>;
-  dependsOn: (other: AnyNode) => SecurityGroupNode<Id>;
+  dependsOn: (other: VirtualNetworkNode) => SecurityGroupNode<Id>;
 };
 const securityGroupNode = <Id extends string>(
   s: NodeState,
@@ -218,7 +218,7 @@ export type VpcEndpointNode<Id extends string = string> = ComponentNode<
   withEndpointType: (v: string) => VpcEndpointNode<Id>;
   withPrivateDnsEnabled: (v: boolean) => VpcEndpointNode<Id>;
   withTags: (v: Record<string, string>) => VpcEndpointNode<Id>;
-  dependsOn: (other: AnyNode) => VpcEndpointNode<Id>;
+  dependsOn: (other: VirtualNetworkNode) => VpcEndpointNode<Id>;
 };
 const vpcEndpointNode = <Id extends string>(
   s: NodeState,

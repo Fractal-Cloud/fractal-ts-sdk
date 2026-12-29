@@ -123,7 +123,6 @@ export type SecretStoreNode<Id extends string = string> = ComponentNode<
   withRecoveryWindowDays: (v: number) => SecretStoreNode<Id>;
   withDescription: (v: string) => SecretStoreNode<Id>;
   withTags: (v: Record<string, string>) => SecretStoreNode<Id>;
-  dependsOn: (other: AnyNode) => SecretStoreNode<Id>;
 };
 const secretStoreNode = <Id extends string>(
   s: NodeState,
@@ -134,7 +133,6 @@ const secretStoreNode = <Id extends string>(
     secretStoreNode<Id>(guardrail(s, 'recoveryWindowDays', v)),
   withDescription: v => secretStoreNode<Id>(guardrail(s, 'description', v)),
   withTags: v => secretStoreNode<Id>(guardrail(s, 'tags', v)),
-  dependsOn: other => secretStoreNode<Id>(addDependency(s, other.state.id)),
 });
 export const SecretStore = <const Id extends string>(cfg: {
   id: Id;
@@ -154,7 +152,6 @@ export type EncryptionKeyNode<Id extends string = string> = ComponentNode<
   withDeletionWindowDays: (v: number) => EncryptionKeyNode<Id>;
   withDescription: (v: string) => EncryptionKeyNode<Id>;
   withTags: (v: Record<string, string>) => EncryptionKeyNode<Id>;
-  dependsOn: (other: AnyNode) => EncryptionKeyNode<Id>;
 };
 const encryptionKeyNode = <Id extends string>(
   s: NodeState,
@@ -167,7 +164,6 @@ const encryptionKeyNode = <Id extends string>(
     encryptionKeyNode<Id>(guardrail(s, 'deletionWindowDays', v)),
   withDescription: v => encryptionKeyNode<Id>(guardrail(s, 'description', v)),
   withTags: v => encryptionKeyNode<Id>(guardrail(s, 'tags', v)),
-  dependsOn: other => encryptionKeyNode<Id>(addDependency(s, other.state.id)),
 });
 export const EncryptionKey = <const Id extends string>(cfg: {
   id: Id;

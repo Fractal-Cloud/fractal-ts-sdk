@@ -142,7 +142,7 @@ export type RelationalDatabaseNode<Id extends string = string> = ComponentNode<
 > & {
   withCharset: (v: string) => RelationalDatabaseNode<Id>;
   withCollation: (v: string) => RelationalDatabaseNode<Id>;
-  dependsOn: (other: AnyNode) => RelationalDatabaseNode<Id>;
+  dependsOn: (other: RelationalDbmsNode) => RelationalDatabaseNode<Id>;
 };
 const relationalDatabaseNode = <Id extends string>(
   s: NodeState,
@@ -226,7 +226,6 @@ export type ContainerRegistryNode<Id extends string = string> = ComponentNode<
   withEncryption: (v: 'at-rest' | 'none') => ContainerRegistryNode<Id>;
   withRetentionDays: (v: number) => ContainerRegistryNode<Id>;
   withTags: (v: Record<string, string>) => ContainerRegistryNode<Id>;
-  dependsOn: (other: AnyNode) => ContainerRegistryNode<Id>;
 };
 const containerRegistryNode = <Id extends string>(
   s: NodeState,
@@ -239,8 +238,6 @@ const containerRegistryNode = <Id extends string>(
   withRetentionDays: v =>
     containerRegistryNode<Id>(guardrail(s, 'retentionDays', v)),
   withTags: v => containerRegistryNode<Id>(guardrail(s, 'tags', v)),
-  dependsOn: other =>
-    containerRegistryNode<Id>(addDependency(s, other.state.id)),
 });
 export const ContainerRegistry = <const Id extends string>(cfg: {
   id: Id;
