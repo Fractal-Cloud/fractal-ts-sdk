@@ -53,6 +53,7 @@ import * as observabilityContracts from './offers/generated/observability';
 import * as securityContracts from './offers/generated/security';
 import * as storageContracts from './offers/generated/storage';
 import {secretRef} from './secret';
+import {createFractal} from './core';
 import type {LiveSystemComponent, Offer} from './core';
 import type {OfferContract} from './offers/contract/offer_contract';
 import {contractConfigProblem} from './offers/contract/contract_config_problem';
@@ -721,6 +722,10 @@ describe('offers and the contracts their agents publish', () => {
       },
       locked: [],
       dependencies: ['cluster', 'subnet'],
+      dependencyOfferTypes: {
+        cluster: 'NetworkAndCompute.PaaS.ECS',
+        subnet: 'NetworkAndCompute.IaaS.AwsSubnet',
+      },
       links: [],
       children: [],
     });
@@ -734,7 +739,7 @@ describe('offers and the contracts their agents publish', () => {
         cpu: '512',
         memory: '1024',
       },
-      dependencies: [],
+      dependencies: ['cluster'],
     });
     expect(service).toMatchObject({
       id: 'web',
@@ -745,6 +750,69 @@ describe('offers and the contracts their agents publish', () => {
     expect(
       Object.fromEntries(OFFERS)['EcsCluster']({} as never).offerType,
     ).toBe('NetworkAndCompute.PaaS.ECS');
+
+    // Backwards compatibility: direct callers without dependencyOfferTypes emit [].
+    const [taskWithoutTypes] = ecs({launchType: 'FARGATE'} as never).instantiate({
+      id: 'web',
+      displayName: 'web',
+      parameters: {image: 'registry/app:1', port: 8080},
+      locked: [],
+      dependencies: ['cluster', 'subnet'],
+      links: [],
+      children: [],
+    });
+    expect(taskWithoutTypes.dependencies).toEqual([]);
+  });
+
+  it('wires the ECS task definition dependency only to the EcsCluster parent in toLiveSystem', () => {
+    const ls = createFractal({
+      id: 'ecs-stack',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId: {name: 'ecs-test'},
+      blueprint: bp => {
+        const vpc = bp.add(
+          networkComponents
+            .VirtualNetwork({id: 'vpc'})
+            .withCidrBlock('10.0.0.0/16'),
+        );
+        const subnet = bp.add(
+          networkComponents
+            .Subnet({id: 'subnet'})
+            .withCidrBlock('10.0.1.0/24')
+            .dependsOn(vpc),
+        );
+        const cluster = bp.add(
+          networkComponents.ContainerPlatform({id: 'cluster'}).dependsOn(subnet),
+        );
+        const web = bp.add(
+          customWorkloadComponents
+            .Workload({id: 'web'})
+            .withImage('registry/app:1')
+            .withPort(8080)
+            .withReplicas(2)
+            .dependsOn(cluster)
+            .dependsOn(subnet),
+        );
+        return {vpc, subnet, cluster, web};
+      },
+    }).toLiveSystem({
+      name: 'ecs-live',
+      environment: {name: 'dev'},
+      select: {
+        vpc: networkOffers.AwsVpc({}),
+        subnet: networkOffers.AwsSubnet({}),
+        cluster: networkOffers.EcsCluster({}),
+        web: customWorkloadOffers.EcsService({launchType: 'FARGATE'}),
+      },
+    });
+
+    const task = ls.components.find(c => c.id === 'web-task');
+    const service = ls.components.find(c => c.id === 'web');
+    expect(task?.type).toBe('NetworkAndCompute.CaaS.ECSTaskDefinition');
+    expect(task?.dependencies).toEqual(['cluster']);
+    expect(task?.dependencies).not.toContain('subnet');
+    expect(service?.type).toBe('NetworkAndCompute.CaaS.ECSService');
+    expect(service?.dependencies).toEqual(['cluster', 'subnet', 'web-task']);
   });
 
   it('refuses a neutral value no agent key can take', () => {

@@ -36,6 +36,7 @@ import type {ContractConfig} from './contract/contract_config';
 import {defineOffer} from '../core';
 import {
   AZURE_CONTAINER_APPS_ENVIRONMENT_OFFER_TYPE,
+  ECS_CLUSTER_OFFER_TYPE,
   KUBERNETES_WORKLOAD_OFFER_TYPE,
 } from './offer_type_ids';
 import {toKubernetesWorkloadParameters} from './kubernetes_workload_contract';
@@ -153,6 +154,9 @@ export const EcsService = defineOffer<
       ),
     );
     const taskId = `${ctx.id}-task`;
+    const taskDependencies = ctx.dependencies.filter(
+      depId => ctx.dependencyOfferTypes?.[depId] === ECS_CLUSTER_OFFER_TYPE,
+    );
     return [
       {
         id: taskId,
@@ -161,7 +165,7 @@ export const EcsService = defineOffer<
         provider: 'AWS',
         deliveryModel: 'CaaS',
         parameters: taskParameters,
-        dependencies: [],
+        dependencies: taskDependencies,
         links: [],
       },
       {

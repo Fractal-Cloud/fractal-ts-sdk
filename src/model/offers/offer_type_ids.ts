@@ -13,11 +13,22 @@
  */
 import {APIManagement_CaaS_TraefikGateway} from './generated/api_management';
 import {CustomWorkloads_CaaS_KubernetesWorkload} from './generated/custom_workloads';
-import {NetworkAndCompute_PaaS_AzureContainerAppsEnvironment} from './generated/network_and_compute';
+import {
+  NetworkAndCompute_PaaS_AzureContainerAppsEnvironment,
+  NetworkAndCompute_PaaS_ECS,
+} from './generated/network_and_compute';
 import {Storage_CaaS_OpenSearch} from './generated/storage';
 
 export const KUBERNETES_WORKLOAD_OFFER_TYPE =
   CustomWorkloads_CaaS_KubernetesWorkload.offerType;
+
+/**
+ * The Amazon ECS cluster offer type (`NetworkAndCompute.PaaS.ECS`). Lives in
+ * `network_and_compute.ts` as `EcsCluster`, and `EcsService` (`custom_workloads.ts`)
+ * wires its companion `<id>-task` (`ECSTaskDefinition`) onto any parent of this
+ * type so the task definition nests inside the ECS cluster in the UI.
+ */
+export const ECS_CLUSTER_OFFER_TYPE = NetworkAndCompute_PaaS_ECS.offerType;
 
 /**
  * The managed environment an `AzureContainerApp` runs in. Two offer modules name
