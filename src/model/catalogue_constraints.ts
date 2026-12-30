@@ -192,7 +192,10 @@ export const CATALOGUE_CONSTRAINTS: Readonly<
     allowedLinks: WORKLOAD_COMMON_LINKS,
   },
   'CustomWorkloads.CaaS.Workload': {
-    allowedDependencies: ['NetworkAndCompute.PaaS.ContainerPlatform'],
+    allowedDependencies: [
+      'NetworkAndCompute.PaaS.ContainerPlatform',
+      'NetworkAndCompute.IaaS.Subnet',
+    ],
     allowedLinks: WORKLOAD_COMMON_LINKS,
   },
   'CustomWorkloads.PaaS.Workload': {

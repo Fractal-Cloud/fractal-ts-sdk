@@ -99,6 +99,16 @@ export type ChildContext = {
    */
   locked?: readonly string[];
   dependencies: readonly string[];
+  /**
+   * Offer type selected for each dependency id in `dependencies`, when
+   * instantiated through `toLiveSystem`. Allows an offer emitting sub-components
+   * (such as `EcsService` emitting `<id>-task`) to wire a parent dependency of
+   * a specific offer type without leaking unrelated blueprint parents.
+   *
+   * OPTIONAL so callers constructing a context directly (e.g. unit tests)
+   * need not supply it. Read as `ctx.dependencyOfferTypes?.[depId]`.
+   */
+  dependencyOfferTypes?: Readonly<Record<string, string>>;
   links: readonly ComponentLink[];
 };
 export type InstantiationContext = {
@@ -119,6 +129,16 @@ export type InstantiationContext = {
    */
   locked?: readonly string[];
   dependencies: readonly string[];
+  /**
+   * Offer type selected for each dependency id in `dependencies`, when
+   * instantiated through `toLiveSystem`. Allows an offer emitting sub-components
+   * (such as `EcsService` emitting `<id>-task`) to wire a parent dependency of
+   * a specific offer type without leaking unrelated blueprint parents.
+   *
+   * OPTIONAL so callers constructing a context directly (e.g. unit tests)
+   * need not supply it. Read as `ctx.dependencyOfferTypes?.[depId]`.
+   */
+  dependencyOfferTypes?: Readonly<Record<string, string>>;
   links: readonly ComponentLink[];
   /** Child components the application added under this component. */
   children: readonly ChildContext[];
@@ -869,12 +889,20 @@ const toLiveSystem = (st: FractalState, args: ToLiveSystemArgs): LiveSystem => {
     // The selected offer emits the component plus a live component for each
     // app-added child (in the offer's own vendor family).
     const children = childrenFor(st, id);
+    const dependencyOfferTypes: Record<string, string> = {};
+    for (const depId of node.dependencies) {
+      const selected = args.select[depId];
+      if (selected !== undefined) {
+        dependencyOfferTypes[depId] = selected.offerType;
+      }
+    }
     const emitted = offer.instantiate({
       id,
       displayName: node.displayName ?? id,
       parameters: {...node.parameters},
       locked: [...node.locked],
       dependencies: node.dependencies,
+      dependencyOfferTypes,
       links: linksFor(st, id),
       children,
     });
