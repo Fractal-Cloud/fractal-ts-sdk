@@ -10,9 +10,9 @@
 import {describe, it, expect} from 'vitest';
 import {createFractal} from './core';
 import {ApiGateway} from './components/api_management';
-import {ContainerPlatform} from './components/network_and_compute';
+import {ContainerPlatform, LoadBalancer} from './components/network_and_compute';
 import {AwsCloudFront, Traefik, TraefikGateway} from './offers/api_management';
-import {Eks} from './offers/network_and_compute';
+import {AwsLb, Eks} from './offers/network_and_compute';
 
 const environment = {};
 const boundedContextId = {name: 'platform'};
@@ -247,5 +247,78 @@ describe('AwsCloudFront — edge in front of the platform gateway', () => {
         },
       }),
     ).not.toThrow();
+  });
+
+  it('serves aliases from a VPC origin to a linked internal AwsLb', () => {
+    const f = createFractal({
+      id: 'isolated-edge',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => {
+        const alb = bp.add(LoadBalancer({id: 'edge-alb'}).withScheme('internal'));
+        const cdn = bp.add(ApiGateway({id: 'cdn'}));
+        bp.link(cdn, alb, {
+          listenerPort: 80,
+          listenerProtocol: 'HTTP',
+          targetComponentId: 'app-svc',
+        });
+        return {alb, cdn};
+      },
+    });
+    const ls = f.toLiveSystem({
+      name: 'platform',
+      environment,
+      select: {
+        'edge-alb': AwsLb({lbType: 'application'}),
+        cdn: AwsCloudFront({
+          aliases: ['dark.fractal.cloud'],
+          originProtocol: 'http',
+          wafEnabled: true,
+        }),
+      },
+    });
+    const cdn = ls.components.find(c => c.id === 'cdn')!;
+    expect(cdn.links).toEqual([
+      {
+        componentId: 'edge-alb',
+        settings: {
+          listenerPort: 80,
+          listenerProtocol: 'HTTP',
+          targetComponentId: 'app-svc',
+        },
+      },
+    ]);
+    expect(cdn.parameters).toEqual({
+      aliases: ['dark.fractal.cloud'],
+      originProtocol: 'http',
+      wafEnabled: true,
+    });
+  });
+
+  it('refuses linking AwsCloudFront to both an AwsLb and a custom originDomain', () => {
+    const f = createFractal({
+      id: 'mixed-origin',
+      version: {major: 1, minor: 0, patch: 0},
+      boundedContextId,
+      blueprint: bp => {
+        const alb = bp.add(LoadBalancer({id: 'edge-alb'}).withScheme('internal'));
+        const cdn = bp.add(ApiGateway({id: 'cdn'}));
+        bp.link(cdn, alb);
+        return {alb, cdn};
+      },
+    });
+    expect(() =>
+      f.toLiveSystem({
+        name: 'platform',
+        environment,
+        select: {
+          'edge-alb': AwsLb({lbType: 'application'}),
+          cdn: AwsCloudFront({
+            originDomain: 'origin.example.com',
+            aliases: ['dark.fractal.cloud'],
+          }),
+        },
+      }),
+    ).toThrow(/originDomain or a linked gateway, not both/);
   });
 });

@@ -795,26 +795,37 @@ export type AzureContainerAppsEnvironmentConfig = RequiresLocation<
   Parameters<typeof AzureContainerAppsEnvironment>[0]
 >;
 
+const CLOUD_SUBNET_TYPES: readonly string[] = [
+  NetworkAndCompute_IaaS_AwsSubnet.offerType,
+  NetworkAndCompute_IaaS_AzureSubnet.offerType,
+  NetworkAndCompute_IaaS_GcpSubnet.offerType,
+  NetworkAndCompute_IaaS_OciSubnet.offerType,
+];
+
 /**
- * A load balancer is placed only in the subnets it declares: the agents refuse
- * one without a Subnet dependency of their own cloud, and there is no fallback
- * placement. Checked here, against the selected offers, because the blueprint
- * cannot know which subnet offer its Subnet will get.
+ * When a load balancer declares explicit Subnet dependencies, every subnet
+ * must match the load balancer's own cloud. When no subnets are declared, the
+ * cloud agents fall back to placing the load balancer in the environment's
+ * spoke subnets (public for internet-facing, private for internal).
  */
-const requireSubnetOf =
+const validateSubnetCloudOf =
   (subnetType: string) =>
   (
     self: {id: string; dependencies: readonly string[]},
     all: readonly {id: string; type: string}[],
   ): void => {
-    const subnets = self.dependencies.filter(
-      d => all.find(c => c.id === d)?.type === subnetType,
-    );
-    if (subnets.length === 0) {
+    const mismatched = self.dependencies
+      .map(d => all.find(c => c.id === d))
+      .filter(
+        (c): c is {id: string; type: string} =>
+          c !== undefined &&
+          CLOUD_SUBNET_TYPES.includes(c.type) &&
+          c.type !== subnetType,
+      );
+    if (mismatched.length > 0) {
       throw new Error(
-        `LoadBalancer '${self.id}' has no ${subnetType} dependency: a load balancer is ` +
-          'placed only in the subnets it declares. Declare them with ' +
-          `LoadBalancer({subnets: [...]}) and select ${subnetType} for each.`,
+        `LoadBalancer '${self.id}' has no ${subnetType} dependency: subnet ` +
+          `'${mismatched[0].id}' has type ${mismatched[0].type}, expected ${subnetType}.`,
       );
     }
   };
@@ -830,7 +841,7 @@ export const AwsLb = defineOffer<
   contract: NetworkAndCompute_IaaS_AwsLb,
   provider: 'AWS',
   deliveryModel: 'IaaS',
-  validate: requireSubnetOf(NetworkAndCompute_IaaS_AwsSubnet.offerType),
+  validate: validateSubnetCloudOf(NetworkAndCompute_IaaS_AwsSubnet.offerType),
   instantiate: instantiateWithVendorParameters(
     NetworkAndCompute_IaaS_AwsLb.offerType,
     'AWS',
@@ -850,7 +861,7 @@ export const AzureLb = defineOffer<
   provider: 'Azure',
   deliveryModel: 'IaaS',
   // The Azure agent provisions a public frontend only for `internet-facing`.
-  validate: requireSubnetOf(NetworkAndCompute_IaaS_AzureSubnet.offerType),
+  validate: validateSubnetCloudOf(NetworkAndCompute_IaaS_AzureSubnet.offerType),
   instantiate: instantiateWithVendorParameters(
     NetworkAndCompute_IaaS_AzureLb.offerType,
     'Azure',
@@ -870,7 +881,7 @@ export const GcpGlb = defineOffer<
   provider: 'GCP',
   deliveryModel: 'IaaS',
   // Passed straight to the forwarding rule's `loadBalancingScheme`.
-  validate: requireSubnetOf(NetworkAndCompute_IaaS_GcpSubnet.offerType),
+  validate: validateSubnetCloudOf(NetworkAndCompute_IaaS_GcpSubnet.offerType),
   instantiate: instantiateWithVendorParameters(
     NetworkAndCompute_IaaS_GcpGlb.offerType,
     'GCP',

@@ -8,6 +8,10 @@
 import {toContractKey, unsupported} from './neutral_rules';
 import {Storage_PaaS_AwsS3} from './generated/storage';
 import {
+  NetworkAndCompute_IaaS_AwsLb,
+  NetworkAndCompute_PaaS_AwsLb,
+} from './generated/network_and_compute';
+import {
   APIManagement_CaaS_Ambassador,
   APIManagement_CaaS_TraefikGateway,
   APIManagement_PaaS_AwsCloudFront,
@@ -47,6 +51,8 @@ const TRAEFIK_OFFER_TYPE = APIManagement_CaaS_Traefik.offerType;
 const VPC_ORIGIN_GATEWAY_TYPES: readonly string[] = [
   TRAEFIK_GATEWAY_OFFER_TYPE,
   TRAEFIK_OFFER_TYPE,
+  NetworkAndCompute_IaaS_AwsLb.offerType,
+  NetworkAndCompute_PaaS_AwsLb.offerType,
 ];
 
 /** The bucket offer types a CloudFront distribution may link to as its origin. */
