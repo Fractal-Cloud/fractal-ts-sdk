@@ -80,7 +80,7 @@ describe('LoadBalancer subnets', () => {
     expect(lb.dependencies).toEqual(['edge-subnet']);
   });
 
-  it('refuses a cloud load balancer without subnets when its offer is selected', () => {
+  it('allows a cloud load balancer without subnets so the agent places it in spoke subnets', () => {
     const bare = createFractal({
       id: 'edge',
       version: {major: 1, minor: 0, patch: 0},
@@ -88,20 +88,14 @@ describe('LoadBalancer subnets', () => {
       blueprint: bp => ({lb: bp.add(LoadBalancer({id: 'edge-lb'}))}),
       operations: () => ({}),
     });
-    for (const [offer, subnet] of [
-      [AwsLb({}), 'AwsSubnet'],
-      [AzureLb({}), 'AzureSubnet'],
-      [GcpGlb({}), 'GcpSubnet'],
-    ] as const) {
+    for (const offer of [AwsLb({}), AzureLb({}), GcpGlb({})] as const) {
       expect(() =>
         bare.toLiveSystem({
           name: 'edge-ls',
           environment,
           select: {'edge-lb': offer},
         }),
-      ).toThrow(
-        `LoadBalancer 'edge-lb' has no NetworkAndCompute.IaaS.${subnet} dependency`,
-      );
+      ).not.toThrow();
     }
   });
 
